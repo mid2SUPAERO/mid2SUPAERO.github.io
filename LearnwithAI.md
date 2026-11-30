@@ -139,8 +139,16 @@ We re-ran 379 crowd-designed jet-engine brackets in four aerospace alloys and at
 * **Authors:** Joseph Morlier and Claude
 * **Published:** December 2026
 
-**Summary:** A chain of two springs is the smallest system that already contains the entire structure of linear structural mechanics. Starting from a single scalar function — the total potential energy Π — we show that (i) equilibrium is ∇Π = 0, (ii) the stiffness matrix is the Hessian K= ∇2Π, hence symmetric, (iii) stability is positive-definiteness of K, (iv) adding kinetic energy T gives a mass matrix M= ∇2 dT, (v) Lagrange’s equations give M¨ + Kd= f, and (vi) free vibration is the generalised eigenproblem Kφ= ω2Mφ. Finally we show that FEA is exactly this recipe
-applied element by element. All figures are computed with NumPy; a companion Jupyter notebook reproduces every result symbolically (SymPy) and numerically.
+**Summary:** Part 1 of 2 — Stiffness is the curvature of energy. Mass is the curvature of kinetic energy. Their ratio is a frequency squared. Quadratic forms, Lagrange's equations and dynamics on a two-spring chain.
+
+</div>
+
+### [The Quadratic Form of Design (DRAFT)](/geometry-of-stiffness/)
+* **Authors:** Joseph Morlier and Claude
+* **Published:** December 2026
+
+**Summary:**
+Part 2 of 2 — A finite element model is a sum of element energies, and structural design minimises one more quadratic form, the compliance. From a chain of springs to finite elements and topology optimisation.
 
 </div>
 

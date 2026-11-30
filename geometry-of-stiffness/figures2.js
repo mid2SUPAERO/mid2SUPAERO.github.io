@@ -282,38 +282,37 @@
 
   // ================================================================ code tabs
   register("code-tabs", (root) => {
-    const tabs = {
-      Python: `import numpy as np
-from scipy.sparse import csr_matrix
+    const SETS = {
+      quad: {
+        Python: `import numpy as np
 
-C = u.T @ K @ u            # quadratic form
-C = np.dot(u, K @ u)       # same scalar
-K = csr_matrix(K)          # sparse FEM matrix
-C = u @ (K @ u)            # never form u.T @ K explicitly
+A = np.array([[3, 2, 0], [2, -1, 4], [0, 4, -2]])
+x = np.array([1.0, 2.0, -1.0])
 
-# element-wise compliance and SIMP sensitivity
-ce = np.einsum('ei,ij,ej->e', ue, Ke0, ue)   # u_e^T K_e0 u_e
-C  = np.sum((Emin + rho**p*(E0-Emin)) * ce)
-dC = -p * rho**(p-1) * (E0-Emin) * ce`,
-      MATLAB: `C = u' * K * u;            % quadratic form
-C = dot(u, K*u);           % same scalar
-C = u' * (K*u);            % sparse FEM: multiply first
+Q = x @ A @ x                 # quadratic form x^T A x
+Q = np.dot(x, A @ x)          # same scalar
+grad = 2 * A @ x              # gradient (A symmetric)
+H = 2 * A                     # Hessian, constant
+convex = np.all(np.linalg.eigvalsh(A) > 0)`,
+        MATLAB: `A = [3 2 0; 2 -1 4; 0 4 -2];
+x = [1; 2; -1];
 
-% element-wise compliance and SIMP sensitivity
-ce = sum((U(edof)*KE0).*U(edof), 2);
-C  = sum((Emin + rho.^p*(E0-Emin)).*ce);
-dC = -p*rho.^(p-1)*(E0-Emin).*ce;`,
-      Julia: `using LinearAlgebra, SparseArrays
+Q    = x' * A * x;            % quadratic form
+Q    = dot(x, A*x);           % same scalar
+grad = 2 * A * x;             % gradient (A symmetric)
+H    = 2 * A;                 % Hessian, constant
+convex = all(eig(A) > 0);`,
+        Julia: `using LinearAlgebra
 
-C = u' * K * u             # quadratic form
-C = dot(u, K*u)            # recommended scalar form
-K = sparse(K)              # sparse FEM matrix
+A = [3 2 0; 2 -1 4; 0 4 -2]
+x = [1.0, 2.0, -1.0]
 
-# element-wise compliance and SIMP sensitivity
-ce = [ue[e]' * Ke0 * ue[e] for e in 1:ne]
-C  = sum(@. (Emin + rho^p*(E0-Emin)) * ce)
-dC = @. -p*rho^(p-1)*(E0-Emin)*ce`,
-      SymPy: `import sympy as sy
+Q = x' * A * x                # quadratic form
+Q = dot(x, A*x)               # recommended scalar form
+grad = 2A * x                 # gradient (A symmetric)
+H = 2A                        # Hessian, constant
+convex = isposdef(Symmetric(A))`,
+        SymPy: `import sympy as sy
 x1, x2, x3, x4 = sy.symbols('x1 x2 x3 x4')
 A = sy.Matrix([[3, 2, 0, 5], [2, -1, 4, -3],
                [0, 4, -2, -4], [5, -3, -4, 7]])
@@ -322,7 +321,41 @@ f = sy.expand((x.T*A*x)[0])     # expand the quadratic form
 H = sy.hessian(f, [x1, x2, x3, x4])
 print(f)
 print(H/2 == A)                 # recover A = Hessian/2  -> True`,
+      },
+      compliance: {
+        Python: `import numpy as np
+from scipy.sparse import csr_matrix
+
+C = u.T @ K @ u            # compliance as a quadratic form
+C = f @ u                  # same scalar, since K u = f
+K = csr_matrix(K)          # sparse FEM matrix
+C = u @ (K @ u)            # never form u.T @ K explicitly
+
+# element-wise compliance and SIMP sensitivity
+ce = np.einsum('ei,ij,ej->e', ue, Ke0, ue)   # u_e^T K_e0 u_e
+C  = np.sum((Emin + rho**p*(E0-Emin)) * ce)
+dC = -p * rho**(p-1) * (E0-Emin) * ce`,
+        MATLAB: `C = u' * K * u;            % compliance as a quadratic form
+C = f' * u;                % same scalar, since K u = f
+C = u' * (K*u);            % sparse FEM: multiply first
+
+% element-wise compliance and SIMP sensitivity
+ce = sum((U(edof)*KE0).*U(edof), 2);
+C  = sum((Emin + rho.^p*(E0-Emin)).*ce);
+dC = -p*rho.^(p-1)*(E0-Emin).*ce;`,
+        Julia: `using LinearAlgebra, SparseArrays
+
+C = u' * K * u             # compliance as a quadratic form
+C = dot(f, u)              # same scalar, since K u = f
+K = sparse(K)              # sparse FEM matrix
+
+# element-wise compliance and SIMP sensitivity
+ce = [ue[e]' * Ke0 * ue[e] for e in 1:ne]
+C  = sum(@. (Emin + rho^p*(E0-Emin)) * ce)
+dC = @. -p*rho^(p-1)*(E0-Emin)*ce`,
+      },
     };
+    const tabs = SETS[root.dataset.set] || SETS.quad;
     const bar = el("div", { class: "controls" }, root);
     const pre = el("pre", { style: "background:#fff;border:1px solid #e4e0d8;border-radius:4px;padding:10px 12px;font-size:12.5px;line-height:1.45;overflow:auto;margin:4px 0 0" }, root);
     const bs = {};

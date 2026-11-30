@@ -1,4 +1,4 @@
-# The Geometry of Stiffness — Distill article
+# The Geometry of Stiffness (Part 1 of 2) — Distill article
 
 Static site, no build step. Upload the whole folder to your web host (GitHub Pages, Netlify, any static server).
 
@@ -30,3 +30,9 @@ Schemes and new figures (figures2.js): `#fig-model`, `#fig-fbd`, `#fig-unit` (co
 `#code-tabs` (Python, MATLAB, Julia, SymPy), `#fig-topo` (SIMP + OC on the bar, compared with the analytic optimum).
 
 Math: the template loads an old KaTeX from distill.pub. Avoid \boldsymbol, \operatorname, \dots (use \ldots / \cdots).
+
+## Figures in this article
+fig-bowl, fig-qcalc, code-tabs (quad), fig-quad, fig-model, fig-fbd, fig-unit, fig-supports, fig-chain, fig-metric
+
+The series lives in two sibling folders, `geometry-of-stiffness/` (Part 1) and `quadratic-form-of-design/` (Part 2);
+the cross-links use relative paths (`../geometry-of-stiffness/`, `../quadratic-form-of-design/`).

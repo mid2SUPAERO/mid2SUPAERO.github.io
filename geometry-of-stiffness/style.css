@@ -77,3 +77,12 @@
 .summary-table tr { border-bottom: 1px solid var(--rule); }
 
 d-title h1 { font-family: Georgia, "Times New Roman", serif; }
+
+.series {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 14px;
+  background: #fdf6ee;
+  border: 1px solid #f0dcc4;
+  border-radius: 4px;
+  padding: 8px 12px;
+}

@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Quadratic Form of Design</title>
+  <!-- Distill template (https://github.com/distillpub/template, Apache-2.0), built locally.
+       To use the hosted copy instead: <script src="https://distill.pub/template.v2.js"></script> -->
+  <script src="template.v2.js"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<d-front-matter>
+  <script type="text/json">{
+  "title": "The Quadratic Form of Design",
+  "description": "Part 2 of 2. The finite element method as a sum of element energies, finite element modes of a bar, and compliance minimisation with SIMP: designing with a quadratic form.",
+  "published": "November 30, 2026",
+  "authors": [
+    {
+      "author": "Joseph Morlier",
+      "authorURL": "https://mid2supaero.github.io",
+      "affiliations": [{"name": "ISAE-SUPAERO, University of Toulouse", "url": "https://www.isae-supaero.fr"}]
+    },
+    {
+      "author": "Claude",
+      "authorURL": "https://www.anthropic.com",
+      "affiliations": [{"name": "Anthropic", "url": "https://www.anthropic.com"}]
+    }
+  ],
+  "katex": { "delimiters": [ {"left": "$", "right": "$", "display": false}, {"left": "$$", "right": "$$", "display": true} ] }
+  }</script>
+</d-front-matter>
+
+<d-title>
+  <h1>The Quadratic Form of Design</h1>
+  <p>Part 2 of 2 — A finite element model is a sum of element energies, and structural design minimises one more quadratic form, the compliance. From a chain of springs to finite elements and topology optimisation.</p>
+</d-title>
+
+<d-byline></d-byline>
+
+<d-article>
+
+<p class="series"><b>Part 2 of 2.</b> Finite elements and compliance minimisation. &nbsp;←&nbsp; <a href="../geometry-of-stiffness/">Part 1: stiffness, mass, Lagrange and dynamics</a></p>
+<p>
+  <a href="../geometry-of-stiffness/">Part 1</a> built linear structural mechanics from two quadratic forms: the total
+  potential energy, whose Hessian is the stiffness matrix, and the kinetic energy, whose Hessian is the mass matrix. This
+  second part shows that the finite element method is nothing more than this recipe applied element by element, and that
+  structural design, in its simplest and most famous form, is the minimisation of yet another quadratic form: the
+  compliance<d-footnote>This series
+  merges two earlier notes: <a href="https://mid2supaero.github.io/general/2026/07/19/quadratic.html">“Why am I always
+  discussing about quadratic form?”</a> and its <a href="https://github.com/mid2SUPAERO/mid2SUPAERO.github.io/blob/main/_notebooks/QuadraticForm.pdf">recipes for quadratic forms</a>.</d-footnote>.
+</p>
+<div class="keybox">
+  <strong>What we take from Part 1.</strong> For displacements $\mathbf d$ and loads $\mathbf f$:
+  $\Pi = \tfrac12\mathbf d^{\mathsf T}\mathbf K\mathbf d - \mathbf f^{\mathsf T}\mathbf d$, equilibrium $\nabla\Pi = \mathbf K\mathbf d - \mathbf f = \mathbf 0$,
+  stiffness $\mathbf K = \nabla^2\Pi$ (symmetric, positive definite once supported),
+  mass $\mathbf M = \nabla^2_{\dot{\mathbf d}}T$, and free vibration $\mathbf K\varphi = \omega^2\mathbf M\varphi$.
+  For a quadratic form, $\nabla(\mathbf x^{\mathsf T}\mathbf A\mathbf x) = 2\mathbf A\mathbf x$.
+</div>
+
+<div class="fig l-body-outset" id="fig-model">
+  <div class="fig-title">The chain of Part 1</div>
+  <div class="fig-sub">Three nodes, two springs, one load. Every finite element model is a larger version of this.</div>
+</div>
+
+<h2>A bar is a chain of springs</h2>
+<p>
+  Everything in Part 1 <em>is</em> finite element analysis, with springs as elements.
+</p>
+<div class="fig l-body-outset" id="fig-discretize">
+  <div class="fig-title">From a bar to a chain of springs</div>
+  <div class="fig-sub">Discretising a continuous bar gives exactly the spring–mass chain we have been studying.</div>
+</div>
+<p>
+  Take a bar element of length $h$ with
+  nodal displacements $d_a, d_b$, interpolate linearly, $u(\xi) = (1-\xi)d_a + \xi d_b$, and compute the two energies:
+</p>
+<d-math block>
+U_e = \tfrac12\!\int_0^{h}\! EA\,(u')^2\,dx
+\;\Rightarrow\; \mathbf k_e = \frac{EA}{h}\begin{bmatrix}1 & -1\\ -1 & 1\end{bmatrix},
+\qquad
+T_e = \tfrac12\!\int_0^{h}\! \rho A\,\dot u^2\,dx
+\;\Rightarrow\; \mathbf m_e = \frac{\rho A h}{6}\begin{bmatrix}2 & 1\\ 1 & 2\end{bmatrix}.
+</d-math>
+<p>
+  A bar element is exactly a spring of stiffness $EA/h$. Because energy is additive, so are its Hessians: assembly
+  $\mathbf K = \sum_e \mathbf L_e^{\mathsf T}\mathbf k_e\mathbf L_e$ is just adding the energies of the elements, and the
+  $k_1 + k_2$ in the middle of our matrix is node 2 belonging to two springs. Boundary conditions restrict the admissible
+  variations; the static solve is $\nabla\Pi=\mathbf 0$; the singularity check is $\delta^2\Pi>0$; modal analysis is
+  $\mathbf K\varphi=\omega^2\mathbf M\varphi$; transient analysis integrates Lagrange's equations.
+</p>
+<div class="fig l-body-outset" id="fig-assembly">
+  <div class="fig-title">Assembly: energies add, so Hessians add</div>
+  <div class="fig-sub">The global stiffness matrix of the chain as a sum of two element matrices.</div>
+</div>
+
+<div class="fig l-page" id="fig-fea">
+  <div class="fig-title">A bar is a chain of springs</div>
+  <div class="fig-sub">Finite element modes and frequencies of a fixed–free steel bar, with an animated in-plane colour map of displacement or strain.</div>
+</div>
+
+<p>
+  Because the finite element model minimises the Rayleigh quotient over a restricted set of shapes (piecewise linear),
+  its frequencies with the consistent mass matrix are upper bounds that decrease under refinement, with an error
+  proportional to $h^2$. Lumped mass converges from below. Only the lower part of the discrete spectrum is accurate,
+  and the highest discrete frequency, the largest eigenvalue of $\mathbf M^{-1}\mathbf K$, sets the stability limit
+  $\Delta t \le 2/\omega_{\max}$ of explicit time integration: once more, $\sqrt{\text{stiffness}/\text{mass}}$.
+</p>
+
+
+<h2>Designing with the quadratic form: compliance and topology optimisation</h2>
+<p>
+  So far $\mathbf K$ was given. Design turns the question around: <em>where should material be placed so that the structure
+  is as stiff as possible?</em> Changing the density of an element changes how much strain energy it can carry, and the
+  natural measure of flexibility is again a quadratic form, the <strong>compliance</strong>:
+</p>
+<d-math block>
+C = \mathbf f^{\mathsf T}\mathbf u = \mathbf u^{\mathsf T}\mathbf K\mathbf u \quad(\text{because } \mathbf K\mathbf u = \mathbf f),
+\qquad C = 2U = -2\,\Pi_{\min}.
+</d-math>
+<p>
+  Minimising compliance maximises stiffness. With element densities $\rho = (\rho_1,\ldots,\rho_n)^{\mathsf T}$ as design variables,
+  the problem reads
+</p>
+<d-math block>
+\begin{aligned}
+\underset{\rho}{\text{minimize}}\quad & C(\rho) = \mathbf f^{\mathsf T}\mathbf u = \mathbf u^{\mathsf T}\mathbf K(\rho)\,\mathbf u\\
+\text{subject to}\quad & \mathbf K(\rho)\,\mathbf u = \mathbf f,\\
+& \textstyle\sum_e \rho_e v_e \le V^*,\\
+& \rho_{\min} \le \rho_e \le 1,\quad e = 1,\ldots,n .
+\end{aligned}
+</d-math>
+<p>
+  Assembly makes the objective a sum of element quadratic forms, $C = \sum_e \mathbf u_e^{\mathsf T}\mathbf K_e\mathbf u_e$.
+  The SIMP method (Solid Isotropic Material with Penalisation) interpolates the Young modulus of each element,
+</p>
+<d-math block>
+E_e(\rho_e) = E_{\min} + \rho_e^{\,p}\,(E_0 - E_{\min}),
+\qquad
+C(\rho) = \sum_e \big[E_{\min} + \rho_e^{\,p}(E_0-E_{\min})\big]\,\mathbf u_e^{\mathsf T}\mathbf k_0\,\mathbf u_e ,
+</d-math>
+<p>
+  where $\mathbf k_0$ is the element stiffness for a unit modulus and the penalisation exponent $p\approx 3$ makes
+  intermediate densities uneconomical, pushing the design towards black (solid) and white (void).
+</p>
+<p>
+  The gradient is where the quadratic form pays off. Differentiate $\mathbf K\mathbf u = \mathbf f$:
+  $\mathbf K\,\partial_e\mathbf u = -\partial_e\mathbf K\,\mathbf u$. Then, because $\mathbf K$ is symmetric,
+  $\partial_e C = \mathbf f^{\mathsf T}\partial_e\mathbf u = \mathbf u^{\mathsf T}\mathbf K\,\partial_e\mathbf u = -\mathbf u^{\mathsf T}\partial_e\mathbf K\,\mathbf u$,
+  which needs no extra solve (the problem is self-adjoint):
+</p>
+<d-math block>
+\frac{\partial C}{\partial \rho_e} = -\,p\,\rho_e^{\,p-1}\,(E_0-E_{\min})\;\mathbf u_e^{\mathsf T}\mathbf k_0\,\mathbf u_e \;\le 0 .
+</d-math>
+<p>
+  Adding material never makes the structure softer, and the payoff of each element is proportional to the strain energy
+  it already carries. The Optimality Criteria (OC) update, used in the classic 99- and 88-line codes
+  <d-cite key="sigmund2001,andreassen2011"></d-cite>, moves material towards elements with high
+  $-\partial C/\partial\rho_e$ while a Lagrange multiplier keeps the volume at $V^*$:
+  $\rho_e \leftarrow \rho_e\,(-\partial_e C/\lambda)^{\eta}$, clipped to a move limit and to $[\rho_{\min},1]$.
+  The classic codes use $\eta = \tfrac12$; on a statically determinate bar with $p = 3$ that choice makes the update
+  oscillate forever between two designs, so the figure below uses $\eta = 0.3$<d-footnote>Here $-\partial_e C \propto N_e^2/\rho_e^{p+1}$,
+  so one OC step maps $\rho_e \mapsto \rho_e^{\,1-\eta(p+1)}\,|N_e|^{2\eta}$ up to a constant. The iteration contracts only if
+  $|1-\eta(p+1)| \lt 1$; with $\eta = \tfrac12$ and $p = 3$ the exponent is exactly $-1$, a period-two cycle.</d-footnote>.
+</p>
+<p>
+  Below, the fixed–free bar of the previous section becomes a design problem: 40 elements, axial loads, a volume budget.
+  The bar is statically determinate, so the axial force $N(x)$ does not depend on the design and the optimum is known in
+  closed form, $\rho \propto |N|^{2/(p+1)}$ (dashed). For $p = 1$ that is the fully stressed design, $\rho\propto|N|$.
+  Put the load at mid-span and the optimiser removes everything beyond it: a topology emerges.
+</p>
+
+<div class="fig l-page" id="fig-topo">
+  <div class="fig-title">Topology optimisation of a bar</div>
+  <div class="fig-sub">SIMP + Optimality Criteria on the chain of springs: densities, sensitivities and compliance history.</div>
+</div>
+
+<p>
+  Watch the orange bars once the iterations stop: every element that carries load ends with the <em>same</em> sensitivity.
+  That is the optimality condition $-\partial C/\partial\rho_e = \lambda$: no exchange of material between two elements can
+  lower the compliance any more.
+</p>
+<p>The same compliance and sensitivity in three languages:</p>
+<div class="fig l-body-outset" id="code-tabs" data-set="compliance"></div>
+
+<p>
+  In two and three dimensions the same loop, with the same quadratic form and the same sensitivity, produces the familiar
+  trusses and organic shapes; Greydanus builds it on a 2-D grid of springs, which is exactly our chain grown into a
+  lattice <d-cite key="greydanus2022"></d-cite>. The full theory is in Bendsøe and Sigmund <d-cite key="bendsoe2003"></d-cite>.
+</p>
+
+<h2>Summary</h2>
+<table class="summary-table">
+  <tr><td>$\mathbf k_e = \nabla^2 U_e,\ \mathbf m_e = \nabla^2_{\dot{\mathbf d}} T_e$</td><td>element matrices are Hessians of element energies</td></tr>
+  <tr><td>$\mathbf K = \sum_e \mathbf L_e^{\mathsf T}\mathbf k_e\mathbf L_e$</td><td>assembly: energy is additive, so Hessians add</td></tr>
+  <tr><td>$\omega_{FE} \ge \omega$</td><td>consistent mass gives upper bounds (Rayleigh–Ritz), error $\propto h^2$</td></tr>
+  <tr><td>$\Delta t \le 2/\omega_{\max}$</td><td>explicit time step set by the highest discrete frequency</td></tr>
+  <tr><td>$C = \mathbf f^{\mathsf T}\mathbf u = \mathbf u^{\mathsf T}\mathbf K\mathbf u$</td><td>compliance: the quadratic form that design minimises</td></tr>
+  <tr><td>$E_e = E_{\min} + \rho_e^{\,p}(E_0 - E_{\min})$</td><td>SIMP: penalise intermediate densities</td></tr>
+  <tr><td>$\partial C/\partial\rho_e = -\mathbf u^{\mathsf T}\partial_e\mathbf K\,\mathbf u$</td><td>self-adjoint sensitivity, no extra solve</td></tr>
+  <tr><td>$-\partial C/\partial\rho_e = \lambda$</td><td>optimality: every loaded element pays off equally</td></tr>
+</table>
+<p class="series">Back to <a href="../geometry-of-stiffness/"><b>Part 1 — The Geometry of Stiffness</b></a>.</p>
+
+</d-article>
+
+<d-appendix>
+  <h3>Numerical application</h3>
+  <p>
+    Steel bar, $L = 1$ m, $E = 210$ GPa, $\rho = 7850$ kg/m³: exact $f_1 = 1293.0$ Hz; with 6 consistent elements
+    $f_1 = 1296.7$ Hz (+0.29 %). Topology optimisation of the bar under self-weight, $p = 3$, $V^* = 50\%$:
+    $C = C^* = 1.5824$ (normalised units), reached in about ten OC iterations with $\eta = 0.3$.
+  </p>
+  <h3>Companion material</h3>
+  <p>
+    Full derivations: <a href="assets/spring_chain_energy_dynamics.pdf">PDF notes</a>.
+    Verification of every result of this part (element matrices, convergence, in-plane modes, SIMP sensitivity,
+    optimality criteria): <a href="assets/part2_fea_compliance_topology.ipynb">Jupyter notebook (Part 2)</a>.
+    Part 1: <a href="../geometry-of-stiffness/">The Geometry of Stiffness</a>.
+    Quadratic-form recipes with Python: <a href="https://github.com/mid2SUPAERO/mid2SUPAERO.github.io/blob/main/_notebooks/QuadraticForm.pdf">FISA recipe (PDF)</a>.
+    Topology optimisation short course: <a href="https://github.com/mid2SUPAERO/mid2SUPAERO.github.io/blob/main/_notebooks/The_180_Line.pdf">NotebookLM notes (PDF)</a>.
+  </p>
+  <h3>Further reading</h3>
+  <p>
+    Finite element procedures, mass matrices and their bounds are treated in
+    <d-cite key="bathe1996,hughes1987"></d-cite>; the Rayleigh quotient goes back to Rayleigh <d-cite key="rayleigh1877"></d-cite>.
+    Topology optimisation: <d-cite key="bendsoe2003,sigmund2001,andreassen2011,greydanus2022"></d-cite>.
+  </p>
+  <d-footnote-list></d-footnote-list>
+  <d-citation-list></d-citation-list>
+</d-appendix>
+
+<d-bibliography>
+<script type="text/bibtex">
+@book{lanczos1949,
+  title     = {The Variational Principles of Mechanics},
+  author    = {Lanczos, Cornelius},
+  publisher = {University of Toronto Press},
+  year      = {1949}
+}
+@book{rayleigh1877,
+  title     = {The Theory of Sound},
+  author    = {Strutt, John William (Lord Rayleigh)},
+  publisher = {Macmillan},
+  year      = {1877}
+}
+@book{bathe1996,
+  title     = {Finite Element Procedures},
+  author    = {Bathe, Klaus-J{\"u}rgen},
+  publisher = {Prentice Hall},
+  year      = {1996}
+}
+@book{hughes1987,
+  title     = {The Finite Element Method: Linear Static and Dynamic Finite Element Analysis},
+  author    = {Hughes, Thomas J. R.},
+  publisher = {Prentice-Hall},
+  year      = {1987}
+}
+@book{geradin2015,
+  title     = {Mechanical Vibrations: Theory and Application to Structural Dynamics},
+  author    = {G{\'e}radin, Michel and Rixen, Daniel J.},
+  publisher = {Wiley},
+  edition   = {3},
+  year      = {2015}
+}
+@book{strang1986,
+  title     = {Introduction to Applied Mathematics},
+  author    = {Strang, Gilbert},
+  publisher = {Wellesley-Cambridge Press},
+  year      = {1986}
+}
+@article{greydanus2022,
+  title  = {A Topology Optimization Tutorial},
+  author = {Greydanus, Sam},
+  year   = {2022},
+  url    = {https://greydanus.github.io/2022/05/08/structural-optimization/}
+}
+@book{bendsoe2003,
+  title     = {Topology Optimization: Theory, Methods, and Applications},
+  author    = {Bends{\o}e, Martin P. and Sigmund, Ole},
+  publisher = {Springer},
+  year      = {2003}
+}
+@article{sigmund2001,
+  title   = {A 99 line topology optimization code written in Matlab},
+  author  = {Sigmund, Ole},
+  journal = {Structural and Multidisciplinary Optimization},
+  volume  = {21},
+  pages   = {120--127},
+  year    = {2001}
+}
+@article{andreassen2011,
+  title   = {Efficient topology optimization in MATLAB using 88 lines of code},
+  author  = {Andreassen, Erik and Clausen, Anders and Schevenels, Mattias and Lazarov, Boyan S. and Sigmund, Ole},
+  journal = {Structural and Multidisciplinary Optimization},
+  volume  = {43},
+  pages   = {1--16},
+  year    = {2011}
+}
+@article{goh2017momentum,
+  title   = {Why Momentum Really Works},
+  author  = {Goh, Gabriel},
+  journal = {Distill},
+  year    = {2017},
+  url     = {https://distill.pub/2017/momentum},
+  doi     = {10.23915/distill.00006}
+}
+</script>
+</d-bibliography>
+
+<script src="figures.js"></script>
+<script src="figures2.js"></script>
+</body>
+</html>
