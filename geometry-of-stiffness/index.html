@@ -18,9 +18,14 @@
   "published": "November 30, 2026",
   "authors": [
     {
-      "author": "Joseph Morlier and Claude,
+      "author": "Joseph Morlier",
       "authorURL": "https://mid2supaero.github.io",
-      "affiliations": [{"University of Toulouse": "ISAE-SUPAERO", "url": "https://mid2supaero.github.io"}]
+      "affiliations": [{"name": "ISAE-SUPAERO, University of Toulouse", "url": "https://www.isae-supaero.fr"}]
+    },
+    {
+      "author": "Claude",
+      "authorURL": "https://www.anthropic.com",
+      "affiliations": [{"name": "Anthropic", "url": "https://www.anthropic.com"}]
     }
   ],
   "katex": { "delimiters": [ {"left": "$", "right": "$", "display": false}, {"left": "$$", "right": "$$", "display": true} ] }
@@ -126,7 +131,7 @@ K_{ij} = \frac{\partial^2 \Pi}{\partial d_i\,\partial d_j},
 <p>
   The same sandwich appears everywhere: $\tfrac12\dot{\mathbf d}^{\mathsf T}\mathbf M\dot{\mathbf d}$ is kinetic energy,
   $\tfrac12\mathbf d^{\mathsf T}\mathbf K\mathbf d$ strain energy, $\tfrac12\Delta\mathbf x^{\mathsf T}\mathbf H\Delta\mathbf x$
-  a second-order Taylor term, $(\mathbf x-\boldsymbol\mu)^{\mathsf T}\boldsymbol\Sigma^{-1}(\mathbf x-\boldsymbol\mu)$ a
+  a second-order Taylor term, $(\mathbf x-\mu)^{\mathsf T}\Sigma^{-1}(\mathbf x-\mu)$ a
   squared Mahalanobis distance.
 </p>
 
@@ -157,7 +162,7 @@ K_{ij} = \frac{\partial^2 \Pi}{\partial d_i\,\partial d_j},
   a finite element solver actually checks. In the first figure, drag $k_1$ to zero: one eigenvalue vanishes, the bowl
   opens into a flat valley, and the chain acquires a rigid-body mode.
 </p>
-<aside>For a non-quadratic energy, a zero eigenvalue of the Hessian is inconclusive: $x^2 + a y^4$ and $x^2 - a y^4$ share the Hessian $\operatorname{diag}(2,0)$ at the origin but one is a minimum and the other is not. Higher-order terms decide.</aside>
+<aside>For a non-quadratic energy, a zero eigenvalue of the Hessian is inconclusive: $x^2 + a y^4$ and $x^2 - a y^4$ share the Hessian $\mathrm{diag}(2,0)$ at the origin but one is a minimum and the other is not. Higher-order terms decide.</aside>
 
 <h2>Mass is a Hessian too</h2>
 <p>
@@ -212,10 +217,10 @@ M_{ij} = \frac{\partial^2 T}{\partial \dot d_i\,\partial\dot d_j},
 <h2>Free vibration: the generalised eigenvalue problem</h2>
 <p>
   Look for synchronous motions in which every node oscillates with one frequency and a fixed shape,
-  $\mathbf d(t) = \boldsymbol\varphi\cos\omega t$. Substituting with $\mathbf f = \mathbf 0$:
+  $\mathbf d(t) = \varphi\cos\omega t$. Substituting with $\mathbf f = \mathbf 0$:
 </p>
 <d-math block>
-\big(\mathbf K - \omega^2\mathbf M\big)\boldsymbol\varphi = \mathbf 0,
+\big(\mathbf K - \omega^2\mathbf M\big)\varphi = \mathbf 0,
 \qquad \det\big(\mathbf K - \omega^2\mathbf M\big) = m_2 m_3\,\omega^4 - \big[(k_1+k_2)m_3 + k_2 m_2\big]\omega^2 + k_1k_2 = 0 .
 </d-math>
 <p>
@@ -225,16 +230,16 @@ M_{ij} = \frac{\partial^2 T}{\partial \dot d_i\,\partial\dot d_j},
   golden ratio. Mode 1 moves both masses in phase; mode 2 moves them in opposition, strains spring 2 hard, and is faster.
 </p>
 <p>
-  Pre-multiplying by $\boldsymbol\varphi^{\mathsf T}$ gives the Rayleigh quotient,
+  Pre-multiplying by $\varphi^{\mathsf T}$ gives the Rayleigh quotient,
 </p>
 <d-math block>
-\omega^2 = \frac{\boldsymbol\varphi^{\mathsf T}\mathbf K\boldsymbol\varphi}{\boldsymbol\varphi^{\mathsf T}\mathbf M\boldsymbol\varphi},
+\omega^2 = \frac{\varphi^{\mathsf T}\mathbf K\varphi}{\varphi^{\mathsf T}\mathbf M\varphi},
 </d-math>
 <p>
   which explains why a stable structure can only oscillate: with $\mathbf K$ and $\mathbf M$ both positive definite,
   every $\omega^2$ is positive. A negative eigenvalue of $\mathbf K$ (buckling) would give $\omega^2 < 0$ and exponential
   growth: static instability and dynamic instability are the same event. The modes are orthogonal with respect to both
-  matrices, $\boldsymbol\varphi_r^{\mathsf T}\mathbf M\boldsymbol\varphi_s = \boldsymbol\varphi_r^{\mathsf T}\mathbf K\boldsymbol\varphi_s = 0$
+  matrices, $\varphi_r^{\mathsf T}\mathbf M\varphi_s = \varphi_r^{\mathsf T}\mathbf K\varphi_s = 0$
   for $r\neq s$, so in modal coordinates the system splits into independent oscillators.
 </p>
 
@@ -256,7 +261,7 @@ M_{ij} = \frac{\partial^2 T}{\partial \dot d_i\,\partial\dot d_j},
 \qquad \mathbf q = \mathbf M^{1/2}\mathbf d
 \quad\Longrightarrow\quad
 T = \tfrac12\|\dot{\mathbf q}\|^2,\quad U = \tfrac12\mathbf q^{\mathsf T}\widetilde{\mathbf K}\mathbf q,\quad
-\widetilde{\mathbf K}\boldsymbol\psi = \omega^2\boldsymbol\psi .
+\widetilde{\mathbf K}\psi = \omega^2\psi .
 </d-math>
 <div class="keybox">
   <strong>Stiffness</strong> is the curvature of potential energy. <strong>Mass</strong> is the curvature of kinetic energy, a
@@ -265,7 +270,7 @@ T = \tfrac12\|\dot{\mathbf q}\|^2,\quad U = \tfrac12\mathbf q^{\mathsf T}\wideti
 </div>
 <p>
   Geometrically, a mode is a direction where a level set of $U$ and a level set of $T$ touch: there $\nabla U \parallel \nabla T$,
-  which is exactly $\mathbf K\boldsymbol\varphi = \omega^2\mathbf M\boldsymbol\varphi$ with $\omega^2$ as the Lagrange multiplier.
+  which is exactly $\mathbf K\varphi = \omega^2\mathbf M\varphi$ with $\omega^2$ as the Lagrange multiplier.
   The eigenvectors of $\mathbf K$ are the modes only when the metric is round, that is when all masses are equal.
 </p>
 
@@ -296,7 +301,7 @@ T_e = \tfrac12\!\int_0^{h}\! \rho A\,\dot u^2\,dx
   $\mathbf K = \sum_e \mathbf L_e^{\mathsf T}\mathbf k_e\mathbf L_e$ is just adding the energies of the elements, and the
   $k_1 + k_2$ in the middle of our matrix is node 2 belonging to two springs. Boundary conditions restrict the admissible
   variations; the static solve is $\nabla\Pi=\mathbf 0$; the singularity check is $\delta^2\Pi>0$; modal analysis is
-  $\mathbf K\boldsymbol\varphi=\omega^2\mathbf M\boldsymbol\varphi$; transient analysis integrates Lagrange's equations.
+  $\mathbf K\varphi=\omega^2\mathbf M\varphi$; transient analysis integrates Lagrange's equations.
 </p>
 
 <div class="fig l-page" id="fig-fea">
@@ -331,7 +336,7 @@ T_e = \tfrac12\!\int_0^{h}\! \rho A\,\dot u^2\,dx
     $k_1 = k_2 = 1000$ N/m, $m_2 = m_3 = 1$ kg, $F = 100$ N, $d_1 = 0$:
     $d_2 = 0.100$ m, $d_3 = 0.200$ m, reaction $R_1 = -100$ N, $U = 10$ J, $\Pi_{\min} = -10$ J,
     $\omega_1 = 19.54$ rad/s ($3.11$ Hz), $\omega_2 = 51.17$ rad/s ($8.14$ Hz),
-    $\boldsymbol\varphi_1 = [1,\ 1.618]$, $\boldsymbol\varphi_2 = [1,\ -0.618]$.
+    $\varphi_1 = [1,\ 1.618]$, $\varphi_2 = [1,\ -0.618]$.
   </p>
   <h3>Companion material</h3>
   <p>
