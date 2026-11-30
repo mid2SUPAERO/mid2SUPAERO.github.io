@@ -560,6 +560,15 @@
     const st = { N: 6, n: 1, lumped: false };
     const W = 640, H1 = 190, H2 = 200;
     const svg1 = sv("svg", { width: W, height: H1, viewBox: `0 0 ${W} ${H1}` }, root);
+    const H3 = 150;
+    const cv3 = el("canvas", {}, root);
+    const ctx3 = hidpi(cv3, W, H3);
+    st.field = "u"; st.play = true; st.t = 0;
+    const ipc = el("div", { class: "controls", style: "margin:2px 0 8px" }, root);
+    el("span", { style: "color:#7a7a7a", text: "in-plane colour map:" }, ipc);
+    const bU = button(ipc, "displacement u", () => { st.field = "u"; drawInPlane(); });
+    const bE = button(ipc, "strain ε = du/dx", () => { st.field = "e"; drawInPlane(); });
+    const bP = button(ipc, "❚❚ pause", () => { st.play = !st.play; bP.textContent = st.play ? "❚❚ pause" : "▶ play"; });
     const svg2 = sv("svg", { width: W, height: H2, viewBox: `0 0 ${W} ${H2}` }, root);
     const ctr = el("div", { class: "controls" }, root);
     const sN = slider(ctr, "elements", 1, 40, 1, st.N, (v) => fmt(v), (v) => { st.N = v; if (st.n > v) sn.set(v); sn.input.max = v; draw(); });
@@ -575,8 +584,66 @@
       const h = L / N, th = ((2 * n - 1) * Math.PI) / (2 * N);
       return lumped ? Math.sqrt((2 * c0 * c0) / (h * h) * (1 - Math.cos(th))) : Math.sqrt((6 * c0 * c0) / (h * h) * (1 - Math.cos(th)) / (2 + Math.cos(th)));
     };
+    // diverging colormap (blue - light - red), v in [-1, 1]
+    const CW = [[49, 54, 149], [69, 117, 180], [171, 217, 233], [247, 247, 247], [253, 174, 97], [215, 48, 39], [165, 0, 38]];
+    function coolwarm(v) {
+      const t = (Math.max(-1, Math.min(1, v)) + 1) / 2 * (CW.length - 1);
+      const i = Math.min(CW.length - 2, Math.floor(t)), f = t - i;
+      const c = CW[i].map((x, k) => Math.round(x + f * (CW[i + 1][k] - x)));
+      return `rgb(${c[0]},${c[1]},${c[2]})`;
+    }
+    function drawInPlane() {
+      bU.classList.toggle("active", st.field === "u"); bE.classList.toggle("active", st.field === "e");
+      const { N, n } = st;
+      const th = ((2 * n - 1) * Math.PI) / (2 * N);
+      const phi = []; for (let j = 0; j <= N; j++) phi.push(Math.sin(j * th));
+      const pmax = Math.max(...phi.map(Math.abs)) || 1;
+      const eps = []; for (let e = 0; e < N; e++) eps.push((phi[e + 1] - phi[e]) * N);
+      const emax = Math.max(...eps.map(Math.abs)) || 1;
+      const a = Math.cos(2 * Math.PI * st.t / 2.0);            // one visual cycle every 2 s
+      const x0 = 50, x1 = W - 70, yc = 52, hb = 40;
+      const X = (x) => x0 + x * (x1 - x0);
+      const amp = 0.06 * (x1 - x0);
+      const uAt = (x) => { const s = x * N, e = Math.min(N - 1, Math.floor(s)), f = s - e; return phi[e] + f * (phi[e + 1] - phi[e]); };
+      ctx3.clearRect(0, 0, W, H3);
+      ctx3.fillStyle = "#d8cfc0"; ctx3.fillRect(x0 - 14, yc - 36, 14, 72);
+      ctx3.strokeStyle = "#bbb"; ctx3.setLineDash([4, 4]); ctx3.lineWidth = 1;
+      ctx3.strokeRect(x0, yc - hb / 2, x1 - x0, hb); ctx3.setLineDash([]);
+      const S = 320;
+      for (let i = 0; i < S; i++) {
+        const xa = i / S, xb = (i + 1) / S, xm = (xa + xb) / 2;
+        const val = st.field === "u" ? (uAt(xm) / pmax) * a : (eps[Math.min(N - 1, Math.floor(xm * N))] / emax) * a;
+        const Xa = X(xa) + amp * uAt(xa) / pmax * a, Xb = X(xb) + amp * uAt(xb) / pmax * a;
+        ctx3.fillStyle = coolwarm(val);
+        ctx3.fillRect(Xa, yc - hb / 2, Xb - Xa + 0.6, hb);
+      }
+      // element boundaries (deformed mesh)
+      ctx3.strokeStyle = "rgba(28,28,28,0.55)"; ctx3.lineWidth = N > 25 ? 0.5 : 1;
+      for (let j = 0; j <= N; j++) {
+        const Xj = X(j / N) + amp * phi[j] / pmax * a;
+        ctx3.beginPath(); ctx3.moveTo(Xj, yc - hb / 2); ctx3.lineTo(Xj, yc + hb / 2); ctx3.stroke();
+      }
+      const Xe = X(1) + amp * phi[N] / pmax * a;
+      ctx3.strokeStyle = C.ink; ctx3.lineWidth = 1.4; ctx3.strokeRect(X(0), yc - hb / 2, Xe - X(0), hb);
+      // colour bar
+      const cbx = x0, cby = 100, cbw = 260, cbh = 12;
+      for (let i = 0; i < cbw; i++) { ctx3.fillStyle = coolwarm((i / (cbw - 1)) * 2 - 1); ctx3.fillRect(cbx + i, cby, 1.5, cbh); }
+      ctx3.strokeStyle = "#888"; ctx3.lineWidth = 0.8; ctx3.strokeRect(cbx, cby, cbw, cbh);
+      ctx3.fillStyle = C.ink; ctx3.font = "11px sans-serif"; ctx3.textAlign = "center";
+      [[-1, "−1"], [-0.5, "−0.5"], [0, "0"], [0.5, "+0.5"], [1, "+1"]].forEach(([v, t]) => {
+        const xx = cbx + ((v + 1) / 2) * cbw;
+        ctx3.fillRect(xx - 0.5, cby + cbh, 1, 4); ctx3.fillText(t, xx, cby + cbh + 15);
+      });
+      ctx3.textAlign = "start"; ctx3.font = "12px sans-serif";
+      ctx3.fillText(st.field === "u" ? "u(x,t) / max|u|" : "ε(x,t) / max|ε|", cbx + cbw + 14, cby + 6);
+      ctx3.fillStyle = C.muted; ctx3.font = "11px sans-serif";
+      ctx3.fillText(st.field === "u" ? "blue: toward the support · red: away from it" : "blue: compressed · red: stretched", cbx + cbw + 14, cby + 22);
+      ctx3.fillStyle = C.muted; ctx3.font = "11px sans-serif";
+      ctx3.fillText(`in-plane view of mode ${n}: axial motion exaggerated, slowed down to one cycle per 2 s`, x0, 14);
+    }
     function draw() {
       bC.classList.toggle("active", !st.lumped); bL.classList.toggle("active", st.lumped);
+      drawInPlane();
       const { N, n, lumped } = st;
       // top: mode shape
       svg1.innerHTML = "";
@@ -621,12 +688,20 @@
         `<span class="num" style="color:${C.muted}">explicit Δt<sub>crit</sub> = 2/ω<sub>max</sub> = ${fmt(dtc, 2)} μs</span>`;
     }
     draw();
+    let raf = null, last = null;
+    const loop = (now) => {
+      if (last !== null && st.play) st.t += Math.min(0.05, (now - last) / 1000);
+      last = now; drawInPlane(); raf = requestAnimationFrame(loop);
+    };
+    onVisible(root, () => { last = null; if (!raf) raf = requestAnimationFrame(loop); }, () => { cancelAnimationFrame(raf); raf = null; });
   }
 
   // ------------------------------------------------------------------ mount
+  const REG = { "fig-bowl": figBowl, "fig-quad": figQuad, "fig-chain": figChain, "fig-metric": figMetric, "fig-fea": figFEA };
+  window.GS = { C, el, sv, slider, button, hidpi, eig2, genEig, fmt, matrixHTML, ramp, arrow, svgArrowDefs, onVisible,
+    register: (id, fn) => { REG[id] = fn; } };
   function mount() {
-    const map = { "fig-bowl": figBowl, "fig-quad": figQuad, "fig-chain": figChain, "fig-metric": figMetric, "fig-fea": figFEA };
-    for (const id in map) { const n = document.getElementById(id); if (n && !n.dataset.mounted) { n.dataset.mounted = 1; map[id](n); } }
+    for (const id in REG) { const n = document.getElementById(id); if (n && !n.dataset.mounted) { n.dataset.mounted = 1; REG[id](n); } }
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount); else mount();
 })();

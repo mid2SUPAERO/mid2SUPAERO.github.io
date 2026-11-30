@@ -14,7 +14,7 @@
 <d-front-matter>
   <script type="text/json">{
   "title": "The Geometry of Stiffness",
-  "description": "Stiffness is the curvature of energy, mass is the curvature of kinetic energy, and their ratio is the square of a frequency. An interactive walk from a two-spring chain to the Finite Element Method.",
+  "description": "Stiffness is the curvature of energy, mass is the curvature of kinetic energy, and their ratio is the square of a frequency. An interactive walk from quadratic forms and a two-spring chain to the Finite Element Method and topology optimisation.",
   "published": "November 30, 2026",
   "authors": [
     {
@@ -34,7 +34,7 @@
 
 <d-title>
   <h1>The Geometry of Stiffness</h1>
-  <p>Stiffness is the curvature of energy. Mass is the curvature of kinetic energy. Their ratio is a frequency squared. An interactive walk from a two-spring chain to the Finite Element Method.</p>
+  <p>Stiffness is the curvature of energy. Mass is the curvature of kinetic energy. Their ratio is a frequency squared. An interactive walk from quadratic forms and a two-spring chain to the Finite Element Method and topology optimisation.</p>
 </d-title>
 
 <d-byline></d-byline>
@@ -45,8 +45,12 @@
   Every elastic deformation has an energetic cost. That single sentence, written carefully as a function,
   contains almost all of linear structural mechanics: the stiffness matrix, its symmetry, the conditions for stability,
   the mass matrix, the equations of motion, natural frequencies and mode shapes, and the recipe that every
-  finite element code follows. This article builds all of it on the smallest system that already has the full structure:
-  two springs in a row.
+  finite element code follows. And the function is always the same kind of object: a <em>quadratic form</em>, the
+  object optimisation people love because its gradient is linear and its Hessian is constant<d-footnote>This article
+  merges two earlier notes: <a href="https://mid2supaero.github.io/general/2026/07/19/quadratic.html">“Why am I always
+  discussing about quadratic form?”</a> and its <a href="https://github.com/mid2SUPAERO/mid2SUPAERO.github.io/blob/main/_notebooks/QuadraticForm.pdf">recipes for quadratic forms</a>.</d-footnote>.
+  This article builds all of it on the smallest system that already has the full structure: two springs in a row. It ends
+  where design begins: minimising a quadratic form to decide where material should go.
 </p>
 
 <div class="fig l-body-outset" id="fig-bowl">
@@ -54,6 +58,100 @@
   <div class="fig-sub">The energy landscape of the clamped two-spring chain around its equilibrium.</div>
 </div>
 
+
+<h2>A primer on quadratic forms</h2>
+<p>
+  Before springs, a few recipes. The <strong>scalar product</strong> of two vectors of $\mathbb R^m$ sums the products of
+  their components, $\langle \mathbf x, \mathbf y\rangle = x_1y_1 + \cdots + x_my_m = \mathbf x^{\mathsf T}\mathbf y = \mathbf y^{\mathsf T}\mathbf x$,
+  it defines the norm $\|\mathbf x\| = \sqrt{\mathbf x^{\mathsf T}\mathbf x}$, and it satisfies the Cauchy–Schwarz inequality
+  $\mathbf x^{\mathsf T}\mathbf y \le \|\mathbf x\|\,\|\mathbf y\|$.
+</p>
+<p>
+  Put a matrix in the middle and you get a <strong>bilinear form</strong>, a scalar
+  ($1\times m \cdot m\times n \cdot n\times 1 = 1\times 1$):
+</p>
+<d-math block>
+B(\mathbf x,\mathbf y) = \sum_{i=1}^{m}\sum_{j=1}^{n} a_{ij}\,x_i\,y_j = \mathbf x^{\mathsf T}\mathbf A\,\mathbf y = \mathbf y^{\mathsf T}\mathbf A^{\mathsf T}\mathbf x,
+\qquad
+\nabla_{\mathbf x} B = \mathbf A\mathbf y, \qquad \nabla_{\mathbf y} B = \mathbf A^{\mathsf T}\mathbf x .
+</d-math>
+<p>
+  The second equality is the whole trick of this section: <em>a scalar equals its own transpose</em>, and
+  $(\mathbf A\mathbf B)^{\mathsf T} = \mathbf B^{\mathsf T}\mathbf A^{\mathsf T}$, so
+  $\mathbf x^{\mathsf T}\mathbf A\mathbf y = (\mathbf x^{\mathsf T}\mathbf A\mathbf y)^{\mathsf T} = \mathbf y^{\mathsf T}\mathbf A^{\mathsf T}\mathbf x$.
+</p>
+<p>
+  Set $\mathbf y = \mathbf x$ and you get a <strong>quadratic form</strong> $Q(\mathbf x) = \mathbf x^{\mathsf T}\mathbf A\mathbf x$.
+  To differentiate it, notice that $\mathbf x$ appears twice. Colour the two copies, differentiate one at a time, and
+  bring the right-hand copy to the left by transposing the scalar:
+</p>
+<d-math block>
+\frac{\partial}{\partial\mathbf x}\big({\color{#1f3b73}\mathbf x}^{\mathsf T}\mathbf A{\color{#c0392b}\mathbf x}\big)
+= \underbrace{\mathbf A{\color{#c0392b}\mathbf x}}_{\text{blue copy}}
++ \underbrace{\frac{\partial}{\partial\mathbf x}\big({\color{#c0392b}\mathbf x}^{\mathsf T}\mathbf A^{\mathsf T}{\color{#1f3b73}\mathbf x}\big)}_{\text{red copy, transposed}}
+= \mathbf A\mathbf x + \mathbf A^{\mathsf T}\mathbf x
+\;\overset{\mathbf A=\mathbf A^{\mathsf T}}{=}\; 2\mathbf A\mathbf x,
+\qquad
+\nabla^2 Q = 2\mathbf A .
+</d-math>
+<p>
+  Three consequences make quadratic forms the favourite objects of gradient-based optimisation: gradients are linear and
+  cheap, the Hessian is constant, and convexity is decided once and for all by the sign of the eigenvalues of
+  $\mathbf A$. Only the symmetric part of $\mathbf A$ ever matters, since
+  $\mathbf x^{\mathsf T}\mathbf A\mathbf x = \mathbf x^{\mathsf T}\tfrac12(\mathbf A+\mathbf A^{\mathsf T})\mathbf x$.
+</p>
+<p>
+  Expanding by hand shows the pattern: the coefficients of $x_i^2$ sit on the diagonal, and the coefficient of
+  $x_ix_j$ is split evenly between entries $(i,j)$ and $(j,i)$.
+</p>
+<d-math block>
+\begin{bmatrix}x_1 & x_2 & x_3\end{bmatrix}
+\begin{bmatrix}3 & 2 & 0\\ 2 & -1 & 4\\ 0 & 4 & -2\end{bmatrix}
+\begin{bmatrix}x_1\\ x_2\\ x_3\end{bmatrix}
+= {\color{#2e8b57}3x_1^2 - x_2^2 - 2x_3^2} + {\color{#7b3fa0}4x_1x_2 + 8x_2x_3}.
+</d-math>
+<p>
+  Conversely, given an expanded quadratic polynomial, you recover its matrix from the Hessian: $\mathbf A = \tfrac12\nabla^2 f$.
+  Try it below on the 4×4 example of the recipe, or on the stiffness matrices of this article.
+</p>
+
+<div class="fig l-body-outset" id="fig-qcalc">
+  <div class="fig-title">Expand, recover, classify</div>
+  <div class="fig-sub">Type a symmetric matrix: read its quadratic form, its Hessian and the shape it describes.</div>
+</div>
+
+<p>The same scalar in four languages; the SymPy tab checks the expansion and $\mathbf A = \tfrac12\nabla^2 f$ symbolically.</p>
+<div class="fig l-body-outset" id="code-tabs"></div>
+
+<div class="keybox">
+  <strong>From optimisation to mechanics.</strong> An optimiser writes $f(\mathbf x) = \mathbf x^{\mathsf T}\mathbf A\mathbf x$, so
+  $\nabla f = 2\mathbf A\mathbf x$ and $\nabla^2 f = 2\mathbf A$. A mechanician writes
+  $\Pi(\mathbf d) = \tfrac12\mathbf d^{\mathsf T}\mathbf K\mathbf d - \mathbf f^{\mathsf T}\mathbf d$: the $\tfrac12$ is there so that
+  $\nabla\Pi = \mathbf K\mathbf d - \mathbf f$ and $\nabla^2\Pi = \mathbf K$ exactly. Then $\mathbf A\to\mathbf K$: symmetric,
+  positive definite, the energy is convex, and equilibrium is its minimum.
+</div>
+
+<h3>How to read $\mathbf x^{\mathsf T}\mathbf A\mathbf x$</h3>
+<p>
+  Every energy in this article is a quadratic form. Read it as algebra, $\mathbf x^{\mathsf T}\mathbf A\mathbf x =
+  a_{11}x_1^2 + 2a_{12}x_1x_2 + a_{22}x_2^2$: diagonal terms weigh each direction on its own, the off-diagonal term couples
+  them. Then see it as a shape: the set $\mathbf x^{\mathsf T}\mathbf A\mathbf x = 1$. Rotating to the eigenvectors
+  $\mathbf u_i$ removes the coupling, $\mathbf x^{\mathsf T}\mathbf A\mathbf x = \sum_i \lambda_i (\mathbf u_i^{\mathsf T}\mathbf x)^2$,
+  and the signs of the eigenvalues decide everything.
+</p>
+
+<div class="fig l-body-outset" id="fig-quad">
+  <div class="fig-title">How to read x<sup>T</sup>Ax</div>
+  <div class="fig-sub">The level set x<sup>T</sup>Ax = 1. Its axes are the eigenvectors; its size along each axis is 1/√λ.</div>
+</div>
+
+<p>
+  The same sandwich appears everywhere: $\tfrac12\dot{\mathbf d}^{\mathsf T}\mathbf M\dot{\mathbf d}$ is kinetic energy,
+  $\tfrac12\mathbf d^{\mathsf T}\mathbf K\mathbf d$ strain energy, $\tfrac12\Delta\mathbf x^{\mathsf T}\mathbf H\Delta\mathbf x$
+  a second-order Taylor term, $(\mathbf x-\mu)^{\mathsf T}\Sigma^{-1}(\mathbf x-\mu)$ a
+  squared Mahalanobis distance, and, at the end of this article, $\mathbf u^{\mathsf T}\mathbf K\mathbf u$ the compliance
+  that topology optimisation minimises.
+</p>
 <h2>One function: the total potential energy</h2>
 
 <p>
@@ -62,6 +160,10 @@
   is stretched by $d_b - d_a$ and stores $\tfrac12 k (d_b-d_a)^2$. The total potential energy is the stored energy
   minus the work of the load:
 </p>
+<div class="fig l-body-outset" id="fig-model">
+  <div class="fig-title">The model</div>
+  <div class="fig-sub">Three nodes, two springs, one load. Node 1 will be clamped; masses m₂, m₃ are used later for dynamics.</div>
+</div>
 <d-math block>
 \Pi(\mathbf d) = \underbrace{\tfrac12 k_1 (d_2-d_1)^2 + \tfrac12 k_2 (d_3-d_2)^2}_{U,\ \text{strain energy}} \;-\; \underbrace{F\,d_3}_{W}
 \;=\; \tfrac12\,\mathbf d^{\mathsf T}\mathbf K\,\mathbf d - \mathbf f^{\mathsf T}\mathbf d .
@@ -75,6 +177,10 @@
 \frac{\partial \Pi}{\partial d_3} = k_2(d_3-d_2) - F = 0
 \quad\Longleftrightarrow\quad \mathbf K\mathbf d = \mathbf f .
 </d-math>
+<div class="fig l-body-outset" id="fig-fbd">
+  <div class="fig-title">∇Π = 0 is a force balance at every node</div>
+  <div class="fig-sub">Cut each free node out of the chain: the forces of the springs and the load must balance.</div>
+</div>
 <p>
   With node 1 clamped, $d_2 = F/k_1$ and $d_3 = F/k_1 + F/k_2$: the springs act in series. At equilibrium
   $\Pi_{\min} = -\tfrac12\mathbf f^{\mathsf T}\mathbf d = -U$ (Clapeyron's theorem)<d-footnote>Half of the work done by the
@@ -99,7 +205,23 @@ K_{ij} = \frac{\partial^2 \Pi}{\partial d_i\,\partial d_j},
 <p>
   The load term is linear in $\mathbf d$, so its curvature is zero: in linear theory, stiffness does not depend on the load.
   An entry $K_{ij}$ is the force that appears at degree of freedom $i$ when $j$ is given a unit displacement and every other
-  degree of freedom is held still. For a single spring, $\Pi = \tfrac12 k d^2 - F d$ is a parabola of curvature $k$;
+  degree of freedom is held still: column $j$ of $\mathbf K$ is the set of forces that holds the shape “$d_j = 1$, all others 0”.
+</p>
+<div class="fig l-body-outset" id="fig-unit">
+  <div class="fig-title">Reading a column of K</div>
+  <div class="fig-sub">Impose a unit displacement at one node and hold the others: the holding forces are a column of K.</div>
+</div>
+<p>
+  The matrix is also built spring by spring. Each spring contributes the Hessian of its own energy,
+  $k\begin{bmatrix}1&-1\\-1&1\end{bmatrix}$, at its own two degrees of freedom. Because energy is additive, so are the
+  Hessians, and node 2, shared by both springs, collects $k_1 + k_2$.
+</p>
+<div class="fig l-body-outset" id="fig-assembly">
+  <div class="fig-title">Assembly: energies add, so Hessians add</div>
+  <div class="fig-sub">The global stiffness matrix of the chain as a sum of two element matrices.</div>
+</div>
+<p>
+  For a single spring, $\Pi = \tfrac12 k d^2 - F d$ is a parabola of curvature $k$;
   with $n$ degrees of freedom the parabola becomes a bowl in $\mathbb R^n$ and $\mathbf K$ measures its curvature in every direction.
 </p>
 
@@ -114,32 +236,17 @@ K_{ij} = \frac{\partial^2 \Pi}{\partial d_i\,\partial d_j},
   non-symmetric “stiffness”, and those are precisely the systems that can flutter.
 </p>
 
-<h3>How to read $\mathbf x^{\mathsf T}\mathbf A\mathbf x$</h3>
-<p>
-  Every energy in this article is a quadratic form. Read it as algebra, $\mathbf x^{\mathsf T}\mathbf A\mathbf x =
-  a_{11}x_1^2 + 2a_{12}x_1x_2 + a_{22}x_2^2$: diagonal terms weigh each direction on its own, the off-diagonal term couples
-  them. Then see it as a shape: the set $\mathbf x^{\mathsf T}\mathbf A\mathbf x = 1$. Rotating to the eigenvectors
-  $\mathbf u_i$ removes the coupling, $\mathbf x^{\mathsf T}\mathbf A\mathbf x = \sum_i \lambda_i (\mathbf u_i^{\mathsf T}\mathbf x)^2$,
-  and the signs of the eigenvalues decide everything.
-</p>
 
-<div class="fig l-body-outset" id="fig-quad">
-  <div class="fig-title">How to read x<sup>T</sup>Ax</div>
-  <div class="fig-sub">The level set x<sup>T</sup>Ax = 1. Its axes are the eigenvectors; its size along each axis is 1/√λ.</div>
-</div>
-
-<p>
-  The same sandwich appears everywhere: $\tfrac12\dot{\mathbf d}^{\mathsf T}\mathbf M\dot{\mathbf d}$ is kinetic energy,
-  $\tfrac12\mathbf d^{\mathsf T}\mathbf K\mathbf d$ strain energy, $\tfrac12\Delta\mathbf x^{\mathsf T}\mathbf H\Delta\mathbf x$
-  a second-order Taylor term, $(\mathbf x-\mu)^{\mathsf T}\Sigma^{-1}(\mathbf x-\mu)$ a
-  squared Mahalanobis distance.
-</p>
 
 <h2>Supports, singularity and stability</h2>
 <p>
   The full $3\times3$ matrix is singular: $\mathbf K[1\;1\;1]^{\mathsf T} = \mathbf 0$. Translating the whole chain
   stretches nothing, costs nothing and needs no force. Clamping node 1 ($d_1 = 0$) deletes its row and column and leaves
 </p>
+<div class="fig l-body-outset" id="fig-supports">
+  <div class="fig-title">Why supports matter</div>
+  <div class="fig-sub">A free chain has a zero-energy motion; a clamp removes it and makes the reduced matrix invertible.</div>
+</div>
 <d-math block>
 \mathbf K_R = \begin{bmatrix} k_1+k_2 & -k_2 \\ -k_2 & k_2\end{bmatrix},
 \qquad \det \mathbf K_R = (k_1+k_2)k_2 - k_2^2 = k_1 k_2 > 0 .
@@ -286,7 +393,14 @@ T = \tfrac12\|\dot{\mathbf q}\|^2,\quad U = \tfrac12\mathbf q^{\mathsf T}\wideti
 
 <h2>The link with the Finite Element Method</h2>
 <p>
-  Everything above <em>is</em> finite element analysis, with springs as elements. Take a bar element of length $h$ with
+  Everything above <em>is</em> finite element analysis, with springs as elements.
+</p>
+<div class="fig l-body-outset" id="fig-discretize">
+  <div class="fig-title">From a bar to a chain of springs</div>
+  <div class="fig-sub">Discretising a continuous bar gives exactly the spring–mass chain we have been studying.</div>
+</div>
+<p>
+  Take a bar element of length $h$ with
   nodal displacements $d_a, d_b$, interpolate linearly, $u(\xi) = (1-\xi)d_a + \xi d_b$, and compute the two energies:
 </p>
 <d-math block>
@@ -306,7 +420,7 @@ T_e = \tfrac12\!\int_0^{h}\! \rho A\,\dot u^2\,dx
 
 <div class="fig l-page" id="fig-fea">
   <div class="fig-title">A bar is a chain of springs</div>
-  <div class="fig-sub">Finite element modes and frequencies of a fixed–free steel bar.</div>
+  <div class="fig-sub">Finite element modes and frequencies of a fixed–free steel bar, with an animated in-plane colour map of displacement or strain.</div>
 </div>
 
 <p>
@@ -315,6 +429,85 @@ T_e = \tfrac12\!\int_0^{h}\! \rho A\,\dot u^2\,dx
   proportional to $h^2$. Lumped mass converges from below. Only the lower part of the discrete spectrum is accurate,
   and the highest discrete frequency, the largest eigenvalue of $\mathbf M^{-1}\mathbf K$, sets the stability limit
   $\Delta t \le 2/\omega_{\max}$ of explicit time integration: once more, $\sqrt{\text{stiffness}/\text{mass}}$.
+</p>
+
+
+<h2>Designing with the quadratic form: compliance and topology optimisation</h2>
+<p>
+  So far $\mathbf K$ was given. Design turns the question around: <em>where should material be placed so that the structure
+  is as stiff as possible?</em> Changing the density of an element changes how much strain energy it can carry, and the
+  natural measure of flexibility is again a quadratic form, the <strong>compliance</strong>:
+</p>
+<d-math block>
+C = \mathbf f^{\mathsf T}\mathbf u = \mathbf u^{\mathsf T}\mathbf K\mathbf u \quad(\text{because } \mathbf K\mathbf u = \mathbf f),
+\qquad C = 2U = -2\,\Pi_{\min}.
+</d-math>
+<p>
+  Minimising compliance maximises stiffness. With element densities $\rho = (\rho_1,\ldots,\rho_n)^{\mathsf T}$ as design variables,
+  the problem reads
+</p>
+<d-math block>
+\begin{aligned}
+\underset{\rho}{\text{minimize}}\quad & C(\rho) = \mathbf f^{\mathsf T}\mathbf u = \mathbf u^{\mathsf T}\mathbf K(\rho)\,\mathbf u\\
+\text{subject to}\quad & \mathbf K(\rho)\,\mathbf u = \mathbf f,\\
+& \textstyle\sum_e \rho_e v_e \le V^*,\\
+& \rho_{\min} \le \rho_e \le 1,\quad e = 1,\ldots,n .
+\end{aligned}
+</d-math>
+<p>
+  Assembly makes the objective a sum of element quadratic forms, $C = \sum_e \mathbf u_e^{\mathsf T}\mathbf K_e\mathbf u_e$.
+  The SIMP method (Solid Isotropic Material with Penalisation) interpolates the Young modulus of each element,
+</p>
+<d-math block>
+E_e(\rho_e) = E_{\min} + \rho_e^{\,p}\,(E_0 - E_{\min}),
+\qquad
+C(\rho) = \sum_e \big[E_{\min} + \rho_e^{\,p}(E_0-E_{\min})\big]\,\mathbf u_e^{\mathsf T}\mathbf k_0\,\mathbf u_e ,
+</d-math>
+<p>
+  where $\mathbf k_0$ is the element stiffness for a unit modulus and the penalisation exponent $p\approx 3$ makes
+  intermediate densities uneconomical, pushing the design towards black (solid) and white (void).
+</p>
+<p>
+  The gradient is where the quadratic form pays off. Differentiate $\mathbf K\mathbf u = \mathbf f$:
+  $\mathbf K\,\partial_e\mathbf u = -\partial_e\mathbf K\,\mathbf u$. Then, because $\mathbf K$ is symmetric,
+  $\partial_e C = \mathbf f^{\mathsf T}\partial_e\mathbf u = \mathbf u^{\mathsf T}\mathbf K\,\partial_e\mathbf u = -\mathbf u^{\mathsf T}\partial_e\mathbf K\,\mathbf u$,
+  which needs no extra solve (the problem is self-adjoint):
+</p>
+<d-math block>
+\frac{\partial C}{\partial \rho_e} = -\,p\,\rho_e^{\,p-1}\,(E_0-E_{\min})\;\mathbf u_e^{\mathsf T}\mathbf k_0\,\mathbf u_e \;\le 0 .
+</d-math>
+<p>
+  Adding material never makes the structure softer, and the payoff of each element is proportional to the strain energy
+  it already carries. The Optimality Criteria (OC) update, used in the classic 99- and 88-line codes
+  <d-cite key="sigmund2001,andreassen2011"></d-cite>, moves material towards elements with high
+  $-\partial C/\partial\rho_e$ while a Lagrange multiplier keeps the volume at $V^*$:
+  $\rho_e \leftarrow \rho_e\,(-\partial_e C/\lambda)^{\eta}$, clipped to a move limit and to $[\rho_{\min},1]$.
+  The classic codes use $\eta = \tfrac12$; on a statically determinate bar with $p = 3$ that choice makes the update
+  oscillate forever between two designs, so the figure below uses $\eta = 0.3$<d-footnote>Here $-\partial_e C \propto N_e^2/\rho_e^{p+1}$,
+  so one OC step maps $\rho_e \mapsto \rho_e^{\,1-\eta(p+1)}\,|N_e|^{2\eta}$ up to a constant. The iteration contracts only if
+  $|1-\eta(p+1)| \lt 1$; with $\eta = \tfrac12$ and $p = 3$ the exponent is exactly $-1$, a period-two cycle.</d-footnote>.
+</p>
+<p>
+  Below, the fixed–free bar of the previous section becomes a design problem: 40 elements, axial loads, a volume budget.
+  The bar is statically determinate, so the axial force $N(x)$ does not depend on the design and the optimum is known in
+  closed form, $\rho \propto |N|^{2/(p+1)}$ (dashed). For $p = 1$ that is the fully stressed design, $\rho\propto|N|$.
+  Put the load at mid-span and the optimiser removes everything beyond it: a topology emerges.
+</p>
+
+<div class="fig l-page" id="fig-topo">
+  <div class="fig-title">Topology optimisation of a bar</div>
+  <div class="fig-sub">SIMP + Optimality Criteria on the chain of springs: densities, sensitivities and compliance history.</div>
+</div>
+
+<p>
+  Watch the orange bars once the iterations stop: every element that carries load ends with the <em>same</em> sensitivity.
+  That is the optimality condition $-\partial C/\partial\rho_e = \lambda$: no exchange of material between two elements can
+  lower the compliance any more.
+</p>
+<p>
+  In two and three dimensions the same loop, with the same quadratic form and the same sensitivity, produces the familiar
+  trusses and organic shapes; Greydanus builds it on a 2-D grid of springs, which is exactly our chain grown into a
+  lattice <d-cite key="greydanus2022"></d-cite>. The full theory is in Bendsøe and Sigmund <d-cite key="bendsoe2003"></d-cite>.
 </p>
 
 <h2>Summary</h2>
@@ -326,6 +519,9 @@ T_e = \tfrac12\!\int_0^{h}\! \rho A\,\dot u^2\,dx
   <tr><td>$\delta\!\int (T-\Pi)\,dt = 0$</td><td>$\mathbf M\ddot{\mathbf d} + \mathbf K\mathbf d = \mathbf f$ (Lagrange, Hamilton)</td></tr>
   <tr><td>$\mathbf M^{-1/2}\mathbf K\mathbf M^{-1/2}$</td><td>“K/M”: eigenvalues $\omega^2$, principal axes = modes</td></tr>
   <tr><td>$\sum_e$</td><td>finite element assembly: energy is additive</td></tr>
+  <tr><td>$\nabla(\mathbf x^{\mathsf T}\mathbf A\mathbf x) = 2\mathbf A\mathbf x$</td><td>the recipe behind all of the above ($\tfrac12$ absorbs the 2)</td></tr>
+  <tr><td>$C = \mathbf f^{\mathsf T}\mathbf u = \mathbf u^{\mathsf T}\mathbf K\mathbf u$</td><td>compliance: the quadratic form that design minimises</td></tr>
+  <tr><td>$\partial C/\partial\rho_e = -\mathbf u^{\mathsf T}\partial_e\mathbf K\,\mathbf u$</td><td>self-adjoint sensitivity, no extra solve</td></tr>
 </table>
 
 </d-article>
@@ -343,6 +539,8 @@ T_e = \tfrac12\!\int_0^{h}\! \rho A\,\dot u^2\,dx
     Full derivations: <a href="assets/spring_chain_energy_dynamics.pdf">PDF notes</a>.
     Symbolic (SymPy) and numerical (NumPy/SciPy) verification of every result:
     <a href="assets/spring_chain_energy_dynamics.ipynb">Jupyter notebook</a>.
+    Quadratic-form recipes with Python: <a href="https://github.com/mid2SUPAERO/mid2SUPAERO.github.io/blob/main/_notebooks/QuadraticForm.pdf">FISA recipe (PDF)</a>.
+    Topology optimisation short course: <a href="https://github.com/mid2SUPAERO/mid2SUPAERO.github.io/blob/main/_notebooks/The_180_Line.pdf">NotebookLM notes (PDF)</a>.
   </p>
   <h3>Further reading</h3>
   <p>
@@ -394,6 +592,34 @@ T_e = \tfrac12\!\int_0^{h}\! \rho A\,\dot u^2\,dx
   publisher = {Wellesley-Cambridge Press},
   year      = {1986}
 }
+@article{greydanus2022,
+  title  = {A Topology Optimization Tutorial},
+  author = {Greydanus, Sam},
+  year   = {2022},
+  url    = {https://greydanus.github.io/2022/05/08/structural-optimization/}
+}
+@book{bendsoe2003,
+  title     = {Topology Optimization: Theory, Methods, and Applications},
+  author    = {Bends{\o}e, Martin P. and Sigmund, Ole},
+  publisher = {Springer},
+  year      = {2003}
+}
+@article{sigmund2001,
+  title   = {A 99 line topology optimization code written in Matlab},
+  author  = {Sigmund, Ole},
+  journal = {Structural and Multidisciplinary Optimization},
+  volume  = {21},
+  pages   = {120--127},
+  year    = {2001}
+}
+@article{andreassen2011,
+  title   = {Efficient topology optimization in MATLAB using 88 lines of code},
+  author  = {Andreassen, Erik and Clausen, Anders and Schevenels, Mattias and Lazarov, Boyan S. and Sigmund, Ole},
+  journal = {Structural and Multidisciplinary Optimization},
+  volume  = {43},
+  pages   = {1--16},
+  year    = {2011}
+}
 @article{goh2017momentum,
   title   = {Why Momentum Really Works},
   author  = {Goh, Gabriel},
@@ -406,5 +632,6 @@ T_e = \tfrac12\!\int_0^{h}\! \rho A\,\dot u^2\,dx
 </d-bibliography>
 
 <script src="figures.js"></script>
+<script src="figures2.js"></script>
 </body>
 </html>
