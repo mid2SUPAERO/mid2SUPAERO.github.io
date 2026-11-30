@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Geometry of Stiffness</title>
+  <!-- Distill template (https://github.com/distillpub/template, Apache-2.0), built locally.
+       To use the hosted copy instead: <script src="https://distill.pub/template.v2.js"></script> -->
+  <script src="template.v2.js"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<d-front-matter>
+  <script type="text/json">{
+  "title": "The Geometry of Stiffness",
+  "description": "Stiffness is the curvature of energy, mass is the curvature of kinetic energy, and their ratio is the square of a frequency. An interactive walk from a two-spring chain to the Finite Element Method.",
+  "published": "November 30, 2026",
+  "authors": [
+    {
+      "author": "Your Name",
+      "authorURL": "https://your-website.example",
+      "affiliations": [{"name": "Your Affiliation", "url": "https://your-website.example"}]
+    }
+  ],
+  "katex": { "delimiters": [ {"left": "$", "right": "$", "display": false}, {"left": "$$", "right": "$$", "display": true} ] }
+  }</script>
+</d-front-matter>
+
+<d-title>
+  <h1>The Geometry of Stiffness</h1>
+  <p>Stiffness is the curvature of energy. Mass is the curvature of kinetic energy. Their ratio is a frequency squared. An interactive walk from a two-spring chain to the Finite Element Method.</p>
+</d-title>
+
+<d-byline></d-byline>
+
+<d-article>
+
+<p>
+  Every elastic deformation has an energetic cost. That single sentence, written carefully as a function,
+  contains almost all of linear structural mechanics: the stiffness matrix, its symmetry, the conditions for stability,
+  the mass matrix, the equations of motion, natural frequencies and mode shapes, and the recipe that every
+  finite element code follows. This article builds all of it on the smallest system that already has the full structure:
+  two springs in a row.
+</p>
+
+<div class="fig l-body-outset" id="fig-bowl">
+  <div class="fig-title">Stiffness is a Hessian</div>
+  <div class="fig-sub">The energy landscape of the clamped two-spring chain around its equilibrium.</div>
+</div>
+
+<h2>One function: the total potential energy</h2>
+
+<p>
+  Three nodes on a line carry axial displacements $d_1, d_2, d_3$. Spring 1 (stiffness $k_1$) links nodes 1 and 2,
+  spring 2 ($k_2$) links nodes 2 and 3, and a force $F$ pulls on node 3. A linear spring whose ends move by $d_a$ and $d_b$
+  is stretched by $d_b - d_a$ and stores $\tfrac12 k (d_b-d_a)^2$. The total potential energy is the stored energy
+  minus the work of the load:
+</p>
+<d-math block>
+\Pi(\mathbf d) = \underbrace{\tfrac12 k_1 (d_2-d_1)^2 + \tfrac12 k_2 (d_3-d_2)^2}_{U,\ \text{strain energy}} \;-\; \underbrace{F\,d_3}_{W}
+\;=\; \tfrac12\,\mathbf d^{\mathsf T}\mathbf K\,\mathbf d - \mathbf f^{\mathsf T}\mathbf d .
+</d-math>
+<p>
+  The structure settles where this trade-off is optimal. Making $\Pi$ stationary, $\nabla\Pi = \mathbf 0$, gives one
+  equation per node, and each one is a force balance:
+</p>
+<d-math block>
+\frac{\partial \Pi}{\partial d_2} = k_1(d_2-d_1) - k_2(d_3-d_2) = 0, \qquad
+\frac{\partial \Pi}{\partial d_3} = k_2(d_3-d_2) - F = 0
+\quad\Longleftrightarrow\quad \mathbf K\mathbf d = \mathbf f .
+</d-math>
+<p>
+  With node 1 clamped, $d_2 = F/k_1$ and $d_3 = F/k_1 + F/k_2$: the springs act in series. At equilibrium
+  $\Pi_{\min} = -\tfrac12\mathbf f^{\mathsf T}\mathbf d = -U$ (Clapeyron's theorem)<d-footnote>Half of the work done by the
+  load is stored in the springs; the other half is the drop in the load's own potential. With $k_1=k_2=1000$ N/m and
+  $F=100$ N: $U = 10$ J, $W = 20$ J, $\Pi_{\min} = -10$ J.</d-footnote>.
+</p>
+
+<h2>Stiffness is the curvature of energy</h2>
+<p>Differentiate once more. The stiffness matrix is the Hessian of the total potential energy:</p>
+<d-math block>
+K_{ij} = \frac{\partial^2 \Pi}{\partial d_i\,\partial d_j},
+\qquad
+\mathbf K =
+\begin{bmatrix}
+\dfrac{\partial^2\Pi}{\partial d_1^2} & \dfrac{\partial^2\Pi}{\partial d_1\partial d_2} & \dfrac{\partial^2\Pi}{\partial d_1\partial d_3}\\[8pt]
+\dfrac{\partial^2\Pi}{\partial d_2\partial d_1} & \dfrac{\partial^2\Pi}{\partial d_2^2} & \dfrac{\partial^2\Pi}{\partial d_2\partial d_3}\\[8pt]
+\dfrac{\partial^2\Pi}{\partial d_3\partial d_1} & \dfrac{\partial^2\Pi}{\partial d_3\partial d_2} & \dfrac{\partial^2\Pi}{\partial d_3^2}
+\end{bmatrix}
+=
+\begin{bmatrix} k_1 & -k_1 & 0\\ -k_1 & k_1+k_2 & -k_2 \\ 0 & -k_2 & k_2 \end{bmatrix}.
+</d-math>
+<p>
+  The load term is linear in $\mathbf d$, so its curvature is zero: in linear theory, stiffness does not depend on the load.
+  An entry $K_{ij}$ is the force that appears at degree of freedom $i$ when $j$ is given a unit displacement and every other
+  degree of freedom is held still. For a single spring, $\Pi = \tfrac12 k d^2 - F d$ is a parabola of curvature $k$;
+  with $n$ degrees of freedom the parabola becomes a bowl in $\mathbb R^n$ and $\mathbf K$ measures its curvature in every direction.
+</p>
+
+<aside>The figure at the top shows this bowl for the two free nodes. Its principal directions (orange) are the eigenvectors of $\mathbf K_R$; the curvature along each is the eigenvalue.</aside>
+
+<h3>Symmetry is not a coincidence</h3>
+<p>
+  If $\Pi$ is twice continuously differentiable, Schwarz's theorem says mixed partial derivatives commute:
+  $\partial^2\Pi/\partial d_i\partial d_j = \partial^2\Pi/\partial d_j\partial d_i$. Hence $K_{ij}=K_{ji}$.
+  Symmetry is a mathematical consequence of the existence of a stored energy. Physically it is Maxwell–Betti
+  reciprocity; systems without a potential (follower loads, friction, aerodynamic coupling) can produce a
+  non-symmetric “stiffness”, and those are precisely the systems that can flutter.
+</p>
+
+<h3>How to read $\mathbf x^{\mathsf T}\mathbf A\mathbf x$</h3>
+<p>
+  Every energy in this article is a quadratic form. Read it as algebra, $\mathbf x^{\mathsf T}\mathbf A\mathbf x =
+  a_{11}x_1^2 + 2a_{12}x_1x_2 + a_{22}x_2^2$: diagonal terms weigh each direction on its own, the off-diagonal term couples
+  them. Then see it as a shape: the set $\mathbf x^{\mathsf T}\mathbf A\mathbf x = 1$. Rotating to the eigenvectors
+  $\mathbf u_i$ removes the coupling, $\mathbf x^{\mathsf T}\mathbf A\mathbf x = \sum_i \lambda_i (\mathbf u_i^{\mathsf T}\mathbf x)^2$,
+  and the signs of the eigenvalues decide everything.
+</p>
+
+<div class="fig l-body-outset" id="fig-quad">
+  <div class="fig-title">How to read x<sup>T</sup>Ax</div>
+  <div class="fig-sub">The level set x<sup>T</sup>Ax = 1. Its axes are the eigenvectors; its size along each axis is 1/√λ.</div>
+</div>
+
+<p>
+  The same sandwich appears everywhere: $\tfrac12\dot{\mathbf d}^{\mathsf T}\mathbf M\dot{\mathbf d}$ is kinetic energy,
+  $\tfrac12\mathbf d^{\mathsf T}\mathbf K\mathbf d$ strain energy, $\tfrac12\Delta\mathbf x^{\mathsf T}\mathbf H\Delta\mathbf x$
+  a second-order Taylor term, $(\mathbf x-\boldsymbol\mu)^{\mathsf T}\boldsymbol\Sigma^{-1}(\mathbf x-\boldsymbol\mu)$ a
+  squared Mahalanobis distance.
+</p>
+
+<h2>Supports, singularity and stability</h2>
+<p>
+  The full $3\times3$ matrix is singular: $\mathbf K[1\;1\;1]^{\mathsf T} = \mathbf 0$. Translating the whole chain
+  stretches nothing, costs nothing and needs no force. Clamping node 1 ($d_1 = 0$) deletes its row and column and leaves
+</p>
+<d-math block>
+\mathbf K_R = \begin{bmatrix} k_1+k_2 & -k_2 \\ -k_2 & k_2\end{bmatrix},
+\qquad \det \mathbf K_R = (k_1+k_2)k_2 - k_2^2 = k_1 k_2 > 0 .
+</d-math>
+<p>
+  Because $\Pi$ is quadratic, its Taylor expansion about the equilibrium is exact at second order. The equilibrium
+  is a strict minimum, and therefore stable, if and only if the second variation is positive for every perturbation:
+</p>
+<d-math block>
+\delta^2\Pi = \delta\mathbf d^{\mathsf T}\mathbf K_R\,\delta\mathbf d
+= \begin{bmatrix}\delta d_2 & \delta d_3\end{bmatrix}
+\begin{bmatrix} k_1+k_2 & -k_2 \\ -k_2 & k_2\end{bmatrix}
+\begin{bmatrix}\delta d_2 \\ \delta d_3\end{bmatrix}
+= k_1(\delta d_2)^2 + k_2(\delta d_3-\delta d_2)^2 > 0 .
+</d-math>
+<p>
+  The second variation is simply the energy the perturbation stores in each spring: a sum of squares with positive
+  weights, which vanishes only for $\delta\mathbf d = \mathbf 0$. Equivalent tests are Sylvester's criterion (leading
+  minors $k_1+k_2 > 0$ and $k_1k_2>0$), positive eigenvalues, or the existence of a Cholesky factorisation, which is what
+  a finite element solver actually checks. In the first figure, drag $k_1$ to zero: one eigenvalue vanishes, the bowl
+  opens into a flat valley, and the chain acquires a rigid-body mode.
+</p>
+<aside>For a non-quadratic energy, a zero eigenvalue of the Hessian is inconclusive: $x^2 + a y^4$ and $x^2 - a y^4$ share the Hessian $\operatorname{diag}(2,0)$ at the origin but one is a minimum and the other is not. Higher-order terms decide.</aside>
+
+<h2>Mass is a Hessian too</h2>
+<p>
+  Attach point masses $m_2, m_3$ to the free nodes. The kinetic energy is a quadratic form in the velocities, and the
+  mass matrix is its Hessian:
+</p>
+<d-math block>
+T = \tfrac12 m_2\dot d_2^2 + \tfrac12 m_3 \dot d_3^2 = \tfrac12\dot{\mathbf d}^{\mathsf T}\mathbf M\dot{\mathbf d},
+\qquad
+M_{ij} = \frac{\partial^2 T}{\partial \dot d_i\,\partial\dot d_j},
+\qquad
+\mathbf M = \begin{bmatrix} m_2 & 0 \\ 0 & m_3\end{bmatrix}.
+</d-math>
+
+<table class="summary-table">
+  <tr><th></th><th>Stiffness</th><th>Mass</th></tr>
+  <tr><td>Energy</td><td>$U = \tfrac12\mathbf d^{\mathsf T}\mathbf K\mathbf d$</td><td>$T = \tfrac12\dot{\mathbf d}^{\mathsf T}\mathbf M\dot{\mathbf d}$</td></tr>
+  <tr><td>Hessian of</td><td>potential energy, w.r.t. displacement</td><td>kinetic energy, w.r.t. velocity</td></tr>
+  <tr><td>Conjugate map</td><td>force $= \mathbf K\mathbf d$</td><td>momentum $= \mathbf M\dot{\mathbf d}$</td></tr>
+  <tr><td>Symmetric because</td><td>Schwarz on $U$</td><td>Schwarz on $T$</td></tr>
+  <tr><td>Positive definite because</td><td>springs store energy, supports remove rigid motion</td><td>anything that moves has $T>0$</td></tr>
+</table>
+<p>
+  Point masses give a diagonal (lumped) mass matrix. A distributed mass couples neighbouring nodes and gives a
+  non-diagonal (consistent) one, as we will see for the bar element. For rigid bodies, the inertia tensor
+  is exactly the same object: the Hessian of rotational kinetic energy with respect to angular velocity, and its eigenvectors
+  are the principal axes.
+</p>
+
+<h2>Lagrange's equations: from two energies to motion</h2>
+<p>
+  Form the Lagrangian $\mathcal L = T - \Pi$ and apply, for each coordinate,
+</p>
+<d-math block>
+\frac{d}{dt}\frac{\partial\mathcal L}{\partial \dot d_i} - \frac{\partial \mathcal L}{\partial d_i} = 0
+\quad\Longrightarrow\quad
+\underbrace{\mathbf M\ddot{\mathbf d}}_{\frac{d}{dt}\nabla_{\dot{\mathbf d}}T}
++ \underbrace{\mathbf K\mathbf d - \mathbf f}_{\nabla\Pi} = \mathbf 0 .
+</d-math>
+<p>
+  The two Hessians are the only ingredients. If nothing moves, $T = 0$ and Lagrange's equation collapses to
+  $\nabla\Pi=\mathbf 0$: statics is the special case of dynamics without inertia. Without damping, $T + \Pi$ is conserved,
+  so a load applied suddenly makes the chain overshoot its equilibrium by as much as it started away from it: the peak
+  is twice the static displacement.
+</p>
+
+<div class="fig l-page" id="fig-chain">
+  <div class="fig-title">The chain in motion</div>
+  <div class="fig-sub">Lagrange's equations, M d̈ + K d = f, solved exactly by modal superposition.</div>
+</div>
+
+<h2>Free vibration: the generalised eigenvalue problem</h2>
+<p>
+  Look for synchronous motions in which every node oscillates with one frequency and a fixed shape,
+  $\mathbf d(t) = \boldsymbol\varphi\cos\omega t$. Substituting with $\mathbf f = \mathbf 0$:
+</p>
+<d-math block>
+\big(\mathbf K - \omega^2\mathbf M\big)\boldsymbol\varphi = \mathbf 0,
+\qquad \det\big(\mathbf K - \omega^2\mathbf M\big) = m_2 m_3\,\omega^4 - \big[(k_1+k_2)m_3 + k_2 m_2\big]\omega^2 + k_1k_2 = 0 .
+</d-math>
+<p>
+  The constant term is $\det\mathbf K_R$: the product of the squared frequencies is $\det\mathbf K_R/\det\mathbf M$, so a
+  singular stiffness forces a zero frequency. With equal springs and equal masses,
+  $\omega^2_{1,2} = \tfrac{3\mp\sqrt5}{2}\,\tfrac km$ and the mode shapes are $[1,\ \phi]$ and $[1,\ -1/\phi]$, where $\phi$ is the
+  golden ratio. Mode 1 moves both masses in phase; mode 2 moves them in opposition, strains spring 2 hard, and is faster.
+</p>
+<p>
+  Pre-multiplying by $\boldsymbol\varphi^{\mathsf T}$ gives the Rayleigh quotient,
+</p>
+<d-math block>
+\omega^2 = \frac{\boldsymbol\varphi^{\mathsf T}\mathbf K\boldsymbol\varphi}{\boldsymbol\varphi^{\mathsf T}\mathbf M\boldsymbol\varphi},
+</d-math>
+<p>
+  which explains why a stable structure can only oscillate: with $\mathbf K$ and $\mathbf M$ both positive definite,
+  every $\omega^2$ is positive. A negative eigenvalue of $\mathbf K$ (buckling) would give $\omega^2 < 0$ and exponential
+  growth: static instability and dynamic instability are the same event. The modes are orthogonal with respect to both
+  matrices, $\boldsymbol\varphi_r^{\mathsf T}\mathbf M\boldsymbol\varphi_s = \boldsymbol\varphi_r^{\mathsf T}\mathbf K\boldsymbol\varphi_s = 0$
+  for $r\neq s$, so in modal coordinates the system splits into independent oscillators.
+</p>
+
+<h2>If stiffness is curvature, what is mass, and what is K/M?</h2>
+<p>
+  Stiffness answers the question “how much energy does it cost to <em>be</em> displaced?”. Mass answers its twin:
+  “how much energy does it cost to <em>move</em>?”. Mass does not change the energy landscape at all; equilibrium and
+  stability are independent of it. Instead, $2T = \dot{\mathbf d}^{\mathsf T}\mathbf M\dot{\mathbf d}$ measures the squared
+  length of a velocity: $\mathbf M$ is a <strong>metric</strong> on configuration space. A direction that drags a heavy node
+  along is “long”.
+</p>
+<p>
+  For one degree of freedom, $m\ddot x + kx = 0$ gives $\ddot x = -(k/m)x$, so $k/m = \omega^2$, in N/m per kg, that
+  is $\mathrm{s^{-2}}$: the restoring acceleration per unit displacement. Matrices cannot be divided, but the right
+  generalisation is the mass-weighted stiffness
+</p>
+<d-math block>
+\widetilde{\mathbf K} = \mathbf M^{-1/2}\,\mathbf K\,\mathbf M^{-1/2},
+\qquad \mathbf q = \mathbf M^{1/2}\mathbf d
+\quad\Longrightarrow\quad
+T = \tfrac12\|\dot{\mathbf q}\|^2,\quad U = \tfrac12\mathbf q^{\mathsf T}\widetilde{\mathbf K}\mathbf q,\quad
+\widetilde{\mathbf K}\boldsymbol\psi = \omega^2\boldsymbol\psi .
+</d-math>
+<div class="keybox">
+  <strong>Stiffness</strong> is the curvature of potential energy. <strong>Mass</strong> is the curvature of kinetic energy, a
+  metric. <strong>“K/M”</strong> is the curvature of potential energy measured in mass-weighted coordinates: its eigenvalues are the
+  $\omega^2$ and its principal axes are the vibration modes.
+</div>
+<p>
+  Geometrically, a mode is a direction where a level set of $U$ and a level set of $T$ touch: there $\nabla U \parallel \nabla T$,
+  which is exactly $\mathbf K\boldsymbol\varphi = \omega^2\mathbf M\boldsymbol\varphi$ with $\omega^2$ as the Lagrange multiplier.
+  The eigenvectors of $\mathbf K$ are the modes only when the metric is round, that is when all masses are equal.
+</p>
+
+<div class="fig l-body-outset" id="fig-metric">
+  <div class="fig-title">Mass is a metric</div>
+  <div class="fig-sub">k₁ = k₂ = 1000 N/m. Change the masses, then morph to mass-weighted coordinates.</div>
+</div>
+
+<p>
+  With $m_2 = 2$ kg and $m_3 = 1$ kg, the bowl is unchanged (curvatures 382 and 2618 N/m) but the ruler is not:
+  $\omega^2 = 293$ and $1707\ \mathrm{s^{-2}}$, $f = 2.72$ and $6.58$ Hz, and the modes become $[1,\pm\sqrt2]$.
+</p>
+
+<h2>The link with the Finite Element Method</h2>
+<p>
+  Everything above <em>is</em> finite element analysis, with springs as elements. Take a bar element of length $h$ with
+  nodal displacements $d_a, d_b$, interpolate linearly, $u(\xi) = (1-\xi)d_a + \xi d_b$, and compute the two energies:
+</p>
+<d-math block>
+U_e = \tfrac12\!\int_0^{h}\! EA\,(u')^2\,dx
+\;\Rightarrow\; \mathbf k_e = \frac{EA}{h}\begin{bmatrix}1 & -1\\ -1 & 1\end{bmatrix},
+\qquad
+T_e = \tfrac12\!\int_0^{h}\! \rho A\,\dot u^2\,dx
+\;\Rightarrow\; \mathbf m_e = \frac{\rho A h}{6}\begin{bmatrix}2 & 1\\ 1 & 2\end{bmatrix}.
+</d-math>
+<p>
+  A bar element is exactly a spring of stiffness $EA/h$. Because energy is additive, so are its Hessians: assembly
+  $\mathbf K = \sum_e \mathbf L_e^{\mathsf T}\mathbf k_e\mathbf L_e$ is just adding the energies of the elements, and the
+  $k_1 + k_2$ in the middle of our matrix is node 2 belonging to two springs. Boundary conditions restrict the admissible
+  variations; the static solve is $\nabla\Pi=\mathbf 0$; the singularity check is $\delta^2\Pi>0$; modal analysis is
+  $\mathbf K\boldsymbol\varphi=\omega^2\mathbf M\boldsymbol\varphi$; transient analysis integrates Lagrange's equations.
+</p>
+
+<div class="fig l-page" id="fig-fea">
+  <div class="fig-title">A bar is a chain of springs</div>
+  <div class="fig-sub">Finite element modes and frequencies of a fixed–free steel bar.</div>
+</div>
+
+<p>
+  Because the finite element model minimises the Rayleigh quotient over a restricted set of shapes (piecewise linear),
+  its frequencies with the consistent mass matrix are upper bounds that decrease under refinement, with an error
+  proportional to $h^2$. Lumped mass converges from below. Only the lower part of the discrete spectrum is accurate,
+  and the highest discrete frequency, the largest eigenvalue of $\mathbf M^{-1}\mathbf K$, sets the stability limit
+  $\Delta t \le 2/\omega_{\max}$ of explicit time integration: once more, $\sqrt{\text{stiffness}/\text{mass}}$.
+</p>
+
+<h2>Summary</h2>
+<table class="summary-table">
+  <tr><td>$\nabla\Pi = \mathbf 0$</td><td>equilibrium, $\mathbf K\mathbf d = \mathbf f$</td></tr>
+  <tr><td>$\nabla^2\Pi = \mathbf K$</td><td>stiffness is the curvature of energy, symmetric by Schwarz</td></tr>
+  <tr><td>$\mathbf K \succ 0$</td><td>stable minimum, $\det\mathbf K_R>0$, Cholesky succeeds</td></tr>
+  <tr><td>$\nabla^2_{\dot{\mathbf d}} T = \mathbf M$</td><td>mass is the curvature of kinetic energy, a metric</td></tr>
+  <tr><td>$\delta\!\int (T-\Pi)\,dt = 0$</td><td>$\mathbf M\ddot{\mathbf d} + \mathbf K\mathbf d = \mathbf f$ (Lagrange, Hamilton)</td></tr>
+  <tr><td>$\mathbf M^{-1/2}\mathbf K\mathbf M^{-1/2}$</td><td>“K/M”: eigenvalues $\omega^2$, principal axes = modes</td></tr>
+  <tr><td>$\sum_e$</td><td>finite element assembly: energy is additive</td></tr>
+</table>
+
+</d-article>
+
+<d-appendix>
+  <h3>Numerical application</h3>
+  <p>
+    $k_1 = k_2 = 1000$ N/m, $m_2 = m_3 = 1$ kg, $F = 100$ N, $d_1 = 0$:
+    $d_2 = 0.100$ m, $d_3 = 0.200$ m, reaction $R_1 = -100$ N, $U = 10$ J, $\Pi_{\min} = -10$ J,
+    $\omega_1 = 19.54$ rad/s ($3.11$ Hz), $\omega_2 = 51.17$ rad/s ($8.14$ Hz),
+    $\boldsymbol\varphi_1 = [1,\ 1.618]$, $\boldsymbol\varphi_2 = [1,\ -0.618]$.
+  </p>
+  <h3>Companion material</h3>
+  <p>
+    Full derivations: <a href="assets/spring_chain_energy_dynamics.pdf">PDF notes</a>.
+    Symbolic (SymPy) and numerical (NumPy/SciPy) verification of every result:
+    <a href="assets/spring_chain_energy_dynamics.ipynb">Jupyter notebook</a>.
+  </p>
+  <h3>Further reading</h3>
+  <p>
+    The variational view of mechanics follows Lanczos <d-cite key="lanczos1949"></d-cite>; the Rayleigh quotient goes back to
+    Rayleigh <d-cite key="rayleigh1877"></d-cite>. Finite element dynamics, mass matrices and their bounds are treated in
+    <d-cite key="bathe1996,hughes1987,geradin2015"></d-cite>, and the quadratic-form picture is beautifully developed in
+    <d-cite key="strang1986,goh2017momentum"></d-cite>.
+  </p>
+  <d-footnote-list></d-footnote-list>
+  <d-citation-list></d-citation-list>
+</d-appendix>
+
+<d-bibliography>
+<script type="text/bibtex">
+@book{lanczos1949,
+  title     = {The Variational Principles of Mechanics},
+  author    = {Lanczos, Cornelius},
+  publisher = {University of Toronto Press},
+  year      = {1949}
+}
+@book{rayleigh1877,
+  title     = {The Theory of Sound},
+  author    = {Strutt, John William (Lord Rayleigh)},
+  publisher = {Macmillan},
+  year      = {1877}
+}
+@book{bathe1996,
+  title     = {Finite Element Procedures},
+  author    = {Bathe, Klaus-J{\"u}rgen},
+  publisher = {Prentice Hall},
+  year      = {1996}
+}
+@book{hughes1987,
+  title     = {The Finite Element Method: Linear Static and Dynamic Finite Element Analysis},
+  author    = {Hughes, Thomas J. R.},
+  publisher = {Prentice-Hall},
+  year      = {1987}
+}
+@book{geradin2015,
+  title     = {Mechanical Vibrations: Theory and Application to Structural Dynamics},
+  author    = {G{\'e}radin, Michel and Rixen, Daniel J.},
+  publisher = {Wiley},
+  edition   = {3},
+  year      = {2015}
+}
+@book{strang1986,
+  title     = {Introduction to Applied Mathematics},
+  author    = {Strang, Gilbert},
+  publisher = {Wellesley-Cambridge Press},
+  year      = {1986}
+}
+@article{goh2017momentum,
+  title   = {Why Momentum Really Works},
+  author  = {Goh, Gabriel},
+  journal = {Distill},
+  year    = {2017},
+  url     = {https://distill.pub/2017/momentum},
+  doi     = {10.23915/distill.00006}
+}
+</script>
+</d-bibliography>
+
+<script src="figures.js"></script>
+</body>
+</html>

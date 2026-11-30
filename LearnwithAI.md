@@ -120,7 +120,7 @@ We re-ran 379 crowd-designed jet-engine brackets in four aerospace alloys and at
 </div>
 
 
-# Aerospace
+# Aerospace & Mechanics
 
 
 <div class="box box--wide" markdown="1">
@@ -131,9 +131,18 @@ We re-ran 379 crowd-designed jet-engine brackets in four aerospace alloys and at
 
 **Summary:** In one sentence: TASOPT treats an airliner not as a set of weight fractions looked up from history, but as a coupled system of beam-theory structures, viscous-flow aerodynamics, and a real turbofan thermodynamic cycle, all closed by a range equation — solved together, iteratively, until the airframe, the engine, and the mission agree with each other. This page walks through each piece of that loop in the order Drela's technical description builds it, with small interactive calculators dropped in wherever a slider teaches more than a paragraph. A companion Jupyter notebook turns the same equations into running Python code and sizes a 737-800–class narrowbody from scratch.
 
-
 </div>
 
+<div class="box box--wide" markdown="1">
+
+### [The Geometry of Stiffness (DRAFT)](/geometry-of-stiffness/)
+* **Authors:** Joseph Morlier and Claude
+* **Published:** December 2026
+
+**Summary:** A chain of two springs is the smallest system that already contains the entire structure of linear structural mechanics. Starting from a single scalar function — the total potential energy Π — we show that (i) equilibrium is ∇Π = 0, (ii) the stiffness matrix is the Hessian K= ∇2Π, hence symmetric, (iii) stability is positive-definiteness of K, (iv) adding kinetic energy T gives a mass matrix M= ∇2 dT, (v) Lagrange’s equations give M¨ + Kd= f, and (vi) free vibration is the generalised eigenproblem Kφ= ω2Mφ. Finally we show that FEA is exactly this recipe
+applied element by element. All figures are computed with NumPy; a companion Jupyter notebook reproduces every result symbolically (SymPy) and numerically.
+
+</div>
 
 💻 “Hello Prof”
 
