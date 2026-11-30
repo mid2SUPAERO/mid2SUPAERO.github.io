@@ -143,7 +143,9 @@ We re-ran 379 crowd-designed jet-engine brackets in four aerospace alloys and at
 
 </div>
 
-### [The Quadratic Form of Design (DRAFT)](/geometry-of-stiffness/)
+<div class="box box--wide" markdown="1">
+
+### [The Quadratic Form of Design (DRAFT)](/quadratic-form-of-design/)
 * **Authors:** Joseph Morlier and Claude
 * **Published:** December 2026
 
