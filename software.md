@@ -79,3 +79,68 @@ permalink: /software.html
 </div>
 
 <p class="muted"><small>This page highlights projects for which a public repository or project documentation could be identified. Please consult each repository for its current license, installation instructions, contributors, and citation recommendations.</small></p>
+
+### HelloProf on buy me a coffee
+
+Contact me if you need help
+[coffee](https://buymeacoffee.com/helloprof)
+* **Author:** J.Morlier
+Here are two examples available for free
+
+</div>
+
+
+<div class="box box--wide" markdown="1">
+
+### [REMAL](https://arxiv.org/html/2606.13245v1)
+* **Authors:** Kail Yuan, Ashwin Renganathan
+* **Published:** June 11, 2026  
+* **Link:** [Read Article](https://arxiv.org/abs/2606.13245)
+
+**Summary:** Multidisciplinary design analysis of coupled engineering systems requires the computation of equilibrium states in which all disciplinary coupling variables are mutually consistent. Conventional fixed-point iteration resolves this consistency problem separately at each design point, which can become expensive when disciplinary evaluations are costly and many analyses are required in outer-loop tasks such as multidisciplinary design optimization, uncertainty quantification, or digital twin updating. This paper introduces REMAL, a residual manifold surrogate modeling framework for coupled systems.
+
+* **Link:** [Play with the testcase vibecoded, it works on colab](https://github.com/mid2SUPAERO/mid2SUPAERO.github.io/blob/main/_notebooks/REMAL_CasADi.ipynb)
+
+
+</div>
+
+
+<div class="box box--wide" markdown="1">
+
+### [ClarkeLib](https://github.com/nomad-vagabond/ClarkeLib/tree/master)
+* **Author:** Vadym Pasko.
+* **Published:** Mai, 2026  
+* **Link:** [Read Article](https://www.researchgate.net/publication/324589938_Open_library_for_space_elevator_design_and_engineering_Analyses_of_tether_tapering_functions)
+
+**Summary:** Tapering of a space elevator’s tether from the planet surface to the altitude of the synchronous orbit
+and further to the counterweight altitude can reduce the mass of the whole system, as well as provide more
+or less even distribution of stress along the tether rather than in the case of using uniform tether. This
+document presents the analyses of some tether tapering functions and shows that exponentially tapered
+tether is not an optimal solution for the space elevator with climbers or other point loads like transitional
+stations. To handle these analyses ClarkeLib – an open library for calculation of basic space elevator
+parameters and loads has been developed.
+
+* **Link:** [Play with the vibecode, it works on colab](https://github.com/mid2SUPAERO/mid2SUPAERO.github.io/blob/main/_notebooks/REMAL_CasADi.ipynb)
+
+
+</div>
+
+
+<div class="box box--wide" markdown="1">
+
+### Recreation with my friend NotebookLM (Gemini)
+* **Authors:** J.Morlier and students
+<details markdown="1">
+
+<summary>The 180 line [TO READ]</summary>
+
+Look How Gemini ingests a full paper and is able to create an organized presentation.
+
+[Structural Optimization in 180 Lines](https://github.com/mid2SUPAERO/mid2SUPAERO.github.io/blob/main/_notebooks/The_180_Line.pdf)
+
+more mathematical details in this post [QuadraticForm](https://mid2supaero.github.io/general/2026/07/19/quadratic.html)
+
+</details>
+
+
+</div>
