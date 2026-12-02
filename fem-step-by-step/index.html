@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Finite Element Method, step by step</title>
+  <script src="template.v2.js"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<d-front-matter>
+  <script type="text/json">{
+  "title": "The Finite Element Method, step by step",
+  "description": "Reproduce the whole finite element method on one small cantilever, in Python and in your browser: shape functions, B and D, the Jacobian and Gauss points, assembly, supports, consistent loads, the energy principle, the solve, stress recovery and mesh refinement.",
+  "published": "December 2, 2026",
+  "authors": [
+    {
+      "author": "Joseph Morlier",
+      "authorURL": "https://mid2supaero.github.io",
+      "affiliations": [{"name": "ISAE-SUPAERO, University of Toulouse", "url": "https://www.isae-supaero.fr"}]
+    },
+    {
+      "author": "Claude",
+      "authorURL": "https://www.anthropic.com",
+      "affiliations": [{"name": "Anthropic", "url": "https://www.anthropic.com"}]
+    }
+  ],
+  "katex": { "delimiters": [ {"left": "$", "right": "$", "display": false}, {"left": "$$", "right": "$$", "display": true} ] }
+  }</script>
+</d-front-matter>
+
+<d-title>
+  <h1>The Finite Element Method, step by step</h1>
+  <p>One cantilever, two elements, every step of the method, reproduced in six Python notebooks and computed live in your browser.</p>
+</d-title>
+
+<d-byline></d-byline>
+
+<d-article>
+
+<p>
+  Basem Rajjoub's video <a href="https://www.youtube.com/watch?v=sPq7T1qM1e4"><em>Do You Actually Know FEM? The Whole Finite
+  Element Method in 10 Minutes</em></a> explains the mathematics behind the “Solve” button on one small beam with two
+  elements. This page follows the video chapter by chapter and turns every step into code you can run: six short
+  Python notebooks (SymPy for the derivations, NumPy for the numbers) and the same solver re-implemented in JavaScript,
+  so every figure below is computed in your browser. Watch the video first, or keep it open alongside.
+</p>
+
+<div class="l-body video-wrap">
+  <iframe src="https://www.youtube-nocookie.com/embed/sPq7T1qM1e4" title="Do You Actually Know FEM? The Whole Finite Element Method in 10 Minutes"
+          allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe>
+</div>
+
+<h3>The notebooks</h3>
+<table class="nb-table">
+  <tr><td><b>1</b></td><td>Elements, nodes and shape functions (1-D, Q8, 3-D brick), derived with SymPy</td><td><a class="nb-badge" href="notebooks/01_mesh_and_shape_functions.ipynb">ipynb</a><a class="nb-badge colab" href="https://colab.research.google.com/github/mid2SUPAERO/mid2SUPAERO.github.io/blob/main/fem-step-by-step/notebooks/01_mesh_and_shape_functions.ipynb">Colab</a></td></tr>
+  <tr><td><b>2</b></td><td>Strain, stress, the matrices B and D; rigid-body checks; 21, 9 and 2 material constants</td><td><a class="nb-badge" href="notebooks/02_strain_stress_B_and_D.ipynb">ipynb</a><a class="nb-badge colab" href="https://colab.research.google.com/github/mid2SUPAERO/mid2SUPAERO.github.io/blob/main/fem-step-by-step/notebooks/02_strain_stress_B_and_D.ipynb">Colab</a></td></tr>
+  <tr><td><b>3</b></td><td>Element stiffness, the Jacobian, Gauss quadrature (exact vs 3×3 vs 2×2), a column of K<sub>e</sub></td><td><a class="nb-badge" href="notebooks/03_element_stiffness_jacobian_gauss.ipynb">ipynb</a><a class="nb-badge colab" href="https://colab.research.google.com/github/mid2SUPAERO/mid2SUPAERO.github.io/blob/main/fem-step-by-step/notebooks/03_element_stiffness_jacobian_gauss.ipynb">Colab</a></td></tr>
+  <tr><td><b>4</b></td><td>Assembly, supports, consistent loads (1 : 8 : 1), the energy principle, the solve, reactions</td><td><a class="nb-badge" href="notebooks/04_assembly_supports_loads_solve.ipynb">ipynb</a><a class="nb-badge colab" href="https://colab.research.google.com/github/mid2SUPAERO/mid2SUPAERO.github.io/blob/main/fem-step-by-step/notebooks/04_assembly_supports_loads_solve.ipynb">Colab</a></td></tr>
+  <tr><td><b>5</b></td><td>Stress recovery: D B u at 2×2 points, extrapolation, nodal averaging</td><td><a class="nb-badge" href="notebooks/05_stress_recovery.ipynb">ipynb</a><a class="nb-badge colab" href="https://colab.research.google.com/github/mid2SUPAERO/mid2SUPAERO.github.io/blob/main/fem-step-by-step/notebooks/05_stress_recovery.ipynb">Colab</a></td></tr>
+  <tr><td><b>6</b></td><td>Refinement from 26 to 3266 unknowns, convergence and the wall singularity</td><td><a class="nb-badge" href="notebooks/06_refinement_and_singularities.ipynb">ipynb</a><a class="nb-badge colab" href="https://colab.research.google.com/github/mid2SUPAERO/mid2SUPAERO.github.io/blob/main/fem-step-by-step/notebooks/06_refinement_and_singularities.ipynb">Colab</a></td></tr>
+</table>
+<p style="font-size:14px;color:#7a7a7a">All notebooks share one readable module, <a href="notebooks/q8fem.py"><code>q8fem.py</code></a> (about 200 lines); on Colab it is downloaded automatically.</p>
+
+<h2>1. The problem: elements and nodes</h2>
+<p>
+  A cantilever is clamped to a wall and loaded at its free end; we want how it bends and where it is stressed. The video
+  shows no numbers, so we choose a steel beam: length $L = 1$ m, depth $h = 0.2$ m, thickness $t = 0.02$ m,
+  $E = 210$ GPa, $\nu = 0.3$, loaded by $P = 10$ kN. With $L/h = 5$ and $\nu = 0.3$ our convergence study reproduces the
+  video's own plot to the second digit (section 9)<d-footnote>Those percentages depend only on the shape of the beam and on
+  $\nu$, not on $E$, $P$ or the absolute size, which is why they can be matched.</d-footnote>.
+</p>
+<p>
+  Like a mosaic, the beam is built from simple pieces. Two eight-node elements (four corners, four mid-sides) share
+  the three nodes of their common edge. We only measure displacements at the nodes, two per node (sideways $u$ and up-down $v$):
+  <strong>13 nodes, 26 unknowns</strong>. The numbering is the video's: 1–5 along the bottom, 6–8 in the middle, 9–13 along the top.
+</p>
+
+<div class="fig l-body-outset" id="fig-mesh">
+  <div class="fig-title">Two elements, thirteen nodes</div>
+  <div class="fig-sub">The mesh of the video. Hover an element to see its eight nodes. <a class="nb-badge" href="notebooks/01_mesh_and_shape_functions.ipynb">Notebook 1</a></div>
+</div>
+
+<h2>2. Shape functions: what happens between the pins</h2>
+<p>
+  Shape functions describe how the displacement varies inside an element: interpolation, connecting the dots. In 1-D with
+  two nodes, $N_1 = \tfrac12(1-\xi)$ is one at node 1 and zero at node 2, $N_2 = \tfrac12(1+\xi)$ does the opposite, and
+  $u(\xi) = N_1u_1 + N_2u_2$ is the straight line through both values. Each edge of our element carries three nodes and
+  quadratic functions instead.
+</p>
+
+<div class="fig l-body-outset" id="fig-sf1d">
+  <div class="fig-title">Connecting the dots</div>
+  <div class="fig-sub">Drag the nodal values: the interpolated field is the weighted sum of the shape functions.</div>
+</div>
+
+<p>
+  In 2-D each shape function is a tent: one node lifts its pole to height one while all the others stay at zero. For the
+  8-node <em>serendipity</em> element, on the reference square $\xi,\eta\in[-1,1]$,
+</p>
+<d-math block>
+N_i^{\text{corner}} = \tfrac14(1+\xi\xi_i)(1+\eta\eta_i)(\xi\xi_i+\eta\eta_i-1),\qquad
+N_i^{\text{mid}} = \tfrac12(1-\xi^2)(1+\eta\eta_i)\ \text{ or }\ \tfrac12(1+\xi\xi_i)(1-\eta^2),
+\qquad \sum_{i=1}^{8} N_i = 1 .
+</d-math>
+<p>
+  Notebook 1 derives them with SymPy from the basis $\{1,\xi,\eta,\xi^2,\xi\eta,\eta^2,\xi^2\eta,\xi\eta^2\}$ by imposing
+  $N_i(\xi_j,\eta_j) = \delta_{ij}$, and checks that they add up to one everywhere: a flat roof. In 3-D the same recipe fills
+  the 8-node brick, $N_i = \tfrac18(1+\xi\xi_i)(1+\eta\eta_i)(1+\zeta\zeta_i)$.
+</p>
+
+<div class="fig l-body-outset" id="fig-tent">
+  <div class="fig-title">Eight tents and a flat roof</div>
+  <div class="fig-sub">The shape functions of the Q8 element on the reference square.</div>
+</div>
+
+<h2>3. Strain, stress and the matrices B and D</h2>
+<p>
+  Strain is how quickly the displacement changes: its slopes. The slopes of the shape functions fill one matrix,
+  $\mathbf B$, so that strain is $\mathbf B$ times the 16 nodal displacements of the element:
+</p>
+<d-math block>
+\varepsilon = \begin{bmatrix}\varepsilon_x\\ \varepsilon_y\\ \gamma_{xy}\end{bmatrix}
+= \begin{bmatrix}\partial u/\partial x\\ \partial v/\partial y\\ \partial u/\partial y + \partial v/\partial x\end{bmatrix}
+= \mathbf B\,\mathbf u_e,
+\qquad
+\mathbf B_i = \begin{bmatrix}\partial_x N_i & 0\\ 0 & \partial_y N_i\\ \partial_y N_i & \partial_x N_i\end{bmatrix}.
+</d-math>
+<p>
+  $\mathbf B$ translates how the nodes move into how the material stretches; a rigid motion gives zero strain, which
+  Notebook 2 checks. The material enters through $\mathbf D$. For a thin sheet loaded in its own plane (plane stress),
+</p>
+<d-math block>
+\mathbf D = \frac{E}{1-\nu^2}\begin{bmatrix}1 & \nu & 0\\ \nu & 1 & 0\\ 0 & 0 & \tfrac{1-\nu}{2}\end{bmatrix},
+\qquad
+\sigma = \mathbf D\,\varepsilon = \mathbf D\,\mathbf B\,\mathbf u_e .
+</d-math>
+<p>
+  $\mathbf D$ knows nothing about the shape or the mesh. Richer materials need more constants: a fibre composite
+  (orthotropic) has 9 in 3-D, the most general anisotropic material 21, an isotropic one only two.
+  <a class="nb-badge" href="notebooks/02_strain_stress_B_and_D.ipynb">Notebook 2</a>
+</p>
+
+<h2>4. Element stiffness, the Jacobian and Gauss points</h2>
+<p>
+  A spring pushes back with $k$ times its stretch. An element does the same in many directions at once, through its
+  stiffness matrix, which adds up the stiffness of every tiny piece:
+</p>
+<d-math block>
+\mathbf K_e = \int_{\Omega_e}\mathbf B^{\mathsf T}\mathbf D\,\mathbf B\;t\,dA
+= \int_{-1}^{1}\!\!\int_{-1}^{1}\mathbf B^{\mathsf T}\mathbf D\,\mathbf B\;t\,\det\mathbf J\;d\xi\,d\eta
+\;\approx\; \sum_{i,j}\mathbf B^{\mathsf T}\mathbf D\,\mathbf B\;t\,\det\mathbf J\;w_iw_j .
+</d-math>
+<p>
+  Geometry comes in through $\mathbf B$, the material through $\mathbf D$. Each entry has a meaning: the force at one degree of
+  freedom when another moves by one and all others stay put. Pull one node, hold the others with smaller forces: together the
+  forces cancel and the element stays in balance.
+</p>
+
+<div class="fig l-body-outset" id="fig-kecol">
+  <div class="fig-title">A column of K<sub>e</sub></div>
+  <div class="fig-sub">Choose a node and a direction: the holding forces are one column of the 16 × 16 element matrix (element 1, computed live).</div>
+</div>
+
+<p>
+  Computers integrate numerically, like tasting a soup at a few well-chosen spots instead of drinking the whole pot. Gauss
+  placed $n$ points so cleverly that they integrate every polynomial up to degree $2n-1$ exactly.
+</p>
+
+<div class="fig l-body-outset" id="fig-gauss">
+  <div class="fig-title">Gauss quadrature</div>
+  <div class="fig-sub">Raise the degree until the rule stops being exact: the threshold is always 2n − 1.</div>
+</div>
+
+<p>
+  Every element is computed on the same reference square. The Jacobian maps it onto the real element,
+</p>
+<d-math block>
+\mathbf J = \begin{bmatrix}\partial x/\partial\xi & \partial y/\partial\xi\\ \partial x/\partial\eta & \partial y/\partial\eta\end{bmatrix}
+= \sum_{i=1}^{8}\begin{bmatrix}\partial N_i/\partial\xi\\ \partial N_i/\partial\eta\end{bmatrix}\begin{bmatrix}x_i & y_i\end{bmatrix},
+\qquad
+\begin{bmatrix}\partial_x N_i\\ \partial_y N_i\end{bmatrix} = \mathbf J^{-1}\begin{bmatrix}\partial_\xi N_i\\ \partial_\eta N_i\end{bmatrix}.
+</d-math>
+<p>
+  Its determinant scales areas, and its inverse turns slopes on the reference square into the real slopes that fill
+  $\mathbf B$. For our rectangles it only stretches: $\mathbf J$ is diagonal and $\det\mathbf J$ = (element area)/4 = 0.025 m².
+  Distort the element below and watch $\det\mathbf J$: once it becomes negative somewhere, the element folds over itself.
+</p>
+
+<div class="fig l-body-outset" id="fig-jacobian">
+  <div class="fig-title">The Jacobian: from the reference square to the real element</div>
+  <div class="fig-sub">Colour = det J on each small cell of the map.</div>
+</div>
+
+<p>
+  For the rectangular Q8, $\mathbf B^{\mathsf T}\mathbf D\mathbf B$ is a polynomial of degree four in each variable, so
+  <strong>3×3 = 9 points give the exact stiffness</strong>. Notebook 3 checks it against exact SymPy integration
+  (error $10^{-16}$), and shows that 2×2 points are not exact and leave a fourth zero-energy mode, a spurious “hourglass”,
+  on top of the three rigid-body motions.
+  <a class="nb-badge" href="notebooks/03_element_stiffness_jacobian_gauss.ipynb">Notebook 3</a>
+</p>
+
+<h2>5. Assembly</h2>
+<p>
+  Assembly is easiest with two springs in a row: each has its own small matrix $k\begin{bmatrix}1&-1\\-1&1\end{bmatrix}$, and
+  at the middle node their stiffnesses add, like two puzzle pieces sharing an edge. Our beam works exactly the same way. Each
+  element brings a 16 × 16 block; 13 nodes make $\mathbf K$ 26 × 26; the two blocks overlap at the shared nodes 3, 7 and 11.
+</p>
+
+<div class="fig l-body-outset" id="fig-assembly">
+  <div class="fig-title">Two 16 × 16 blocks in a 26 × 26 matrix</div>
+  <div class="fig-sub">Each square is a 2 × 2 block (u and v of one node). Hover any cell.</div>
+</div>
+
+<p>
+  $\mathbf K$ is symmetric, and in a big mesh almost every entry is zero, which is what lets computers solve millions of
+  unknowns. Read it like this: for every way the nodes can move, it tells how hard the beam pushes back.
+</p>
+
+<h2>6. Supports and loads</h2>
+<p>
+  Without supports the beam could slide sideways, slide up, or spin without any force, like a boat without an anchor:
+  $\mathbf K$ has three zero eigenvalues and $\mathbf K\mathbf u = \mathbf f$ has no unique solution. Fixing the three wall nodes
+  (5, 8, 13) removes six degrees of freedom and leaves a positive definite 20 × 20 system.
+</p>
+<p>
+  Loads go where they act. The end load is a shear, strongest at mid-depth and zero at the top and bottom surfaces,
+  $\tau(y) = \frac{3P}{2ht}\big(1 - 4y^2/h^2\big)$. Each node takes the load weighted by its own shape function along the edge,
+</p>
+<d-math block>
+f_i = \int N_i\,\tau\,t\,ds
+\quad\Longrightarrow\quad
+(f_1,\ f_6,\ f_9) = \left(\tfrac{1}{10},\ \tfrac{8}{10},\ \tfrac{1}{10}\right)P ,
+</d-math>
+<p>the <em>consistent nodal loads</em>: the middle node gets eight parts, each corner one part (SymPy integral in Notebook 4).</p>
+
+<div class="fig l-body-outset" id="fig-loads">
+  <div class="fig-title">Consistent nodal loads</div>
+  <div class="fig-sub">A parabolic shear on a quadratic edge becomes 1 : 8 : 1.</div>
+</div>
+
+<h2>7. Why K u = f, and the solve</h2>
+<p>
+  A loaded beam settles in the shape with the least total energy: the energy stored in it minus the work done by the loads.
+  Written with the shape functions it becomes a quadratic form of the nodal values, and its minimum is exactly the linear system:
+</p>
+<d-math block>
+\Pi(\mathbf u) = \tfrac12\,\mathbf u^{\mathsf T}\mathbf K\,\mathbf u - \mathbf f^{\mathsf T}\mathbf u,
+\qquad
+\nabla\Pi = \mathbf K\mathbf u - \mathbf f = \mathbf 0
+\quad\Longrightarrow\quad
+\mathbf u = \mathbf K^{-1}\mathbf f .
+</d-math>
+<p>
+  $\mathbf K^{-1}$ is the flexibility (compliance) matrix: it turns forces into displacements. In practice nobody forms it;
+  the figure below factorises the banded matrix (Cholesky) in your browser. A quick check: the wall pushes back with exactly
+  the total load, nothing gets lost.<d-footnote>The quadratic-form view of the energy, and why its Hessian is $\mathbf K$, is the
+  subject of <a href="../geometry-of-stiffness/">The Geometry of Stiffness</a>.</d-footnote>
+  <a class="nb-badge" href="notebooks/04_assembly_supports_loads_solve.ipynb">Notebook 4</a>
+</p>
+
+<div class="fig l-page" id="fig-solve">
+  <div class="fig-title">Solve and look at the stress</div>
+  <div class="fig-sub">The full method on the meshes of the video, solved in your browser. Orange is tension, grey is compression.</div>
+</div>
+
+<p>
+  With the 2-element mesh the tip moves down 1.1539 mm. Euler–Bernoulli beam theory gives $PL^3/3EI$ = 1.1905 mm, and the
+  exact plane-stress solution of Timoshenko and Goodier, which includes shear deformation, 1.2232 mm<d-cite key="timoshenko1951"></d-cite>.
+  Two elements are already within 6 %.
+</p>
+
+<h2>8. Stress: D B u</h2>
+<p>
+  Finally, stress: $\sigma = \mathbf D\mathbf B\mathbf u_e$. The stiffness needed nine Gauss points; the stress is read at four,
+  2 × 2 in each element, where it is most accurate<d-cite key="barlow1976"></d-cite>. Select “σx per element” above: at a shared
+  node the two elements tell slightly different stories (at node 3 they give −30.8 and −42.3 MPa). The smooth plot you usually
+  see simply averages them, after extrapolating from the Gauss points to the nodes.
+  <a class="nb-badge" href="notebooks/05_stress_recovery.ipynb">Notebook 5</a>
+</p>
+
+<h2>9. Refinement and singularities</h2>
+<p>
+  How good is the answer? Refine the mesh and solve again: 2×1, 4×2, 8×4, 16×8, 32×16 elements, from 26 to 3266 unknowns.
+</p>
+
+<div class="fig l-page" id="fig-conv">
+  <div class="fig-title">Each refinement changes the answer less</div>
+  <div class="fig-sub">Five meshes solved in your browser. Compare the left panel with the video at 8:59.</div>
+</div>
+
+<p>
+  The tip deflection settles: 4.61 %, 0.80 %, 0.20 %, 0.06 % between successive meshes, converging to 1.2226 mm, slightly
+  below Timoshenko–Goodier because our wall is perfectly rigid while theirs is not. Only at the clamped corners does the
+  stress keep rising, 70 → 96 MPa and beyond: a perfectly rigid wall is an idealisation, the exact elasticity solution is
+  singular there, and the model shows it. Away from the corners the stress converges to beam theory,
+  $Mc/I$ = 75 MPa at the wall.
+  <a class="nb-badge" href="notebooks/06_refinement_and_singularities.ipynb">Notebook 6</a>
+</p>
+
+<h2>The whole method</h2>
+<div class="pipeline">
+  <span class="step">mesh</span>→<span class="step">shape functions N</span>→<span class="step">B and D</span>→<span class="step">K<sub>e</sub> = ∫BᵀDB (Jacobian, Gauss)</span>→<span class="step">assembly</span>→<span class="step">supports and consistent loads</span>→<span class="step">min Π ⇒ K u = f</span>→<span class="step">solve</span>→<span class="step">σ = D B u</span>→<span class="step">refine</span>
+</div>
+<p>
+  Everything here was linear: small deformations and an elastic material. Real software runs these exact steps with millions of
+  elements, and repeats them many times for nonlinear problems<d-cite key="zienkiewicz2013,hughes1987,bathe1996,cook2002"></d-cite>.
+</p>
+
+</d-article>
+
+<d-appendix>
+  <h3>Credits</h3>
+  <p>
+    The storyline, the cantilever, the two-element mesh, its numbering and the refinement study follow the video
+    <a href="https://www.youtube.com/watch?v=sPq7T1qM1e4">“Do You Actually Know FEM? The Whole Finite Element Method in 10 Minutes”</a>
+    by Basem Rajjoub (<a href="https://basemrajjoub.com">basemrajjoub.com</a>). The numerical values (dimensions, material, load) are ours,
+    since the video shows none. The notebooks, the JavaScript solver and the figures were written for this page.
+  </p>
+  <h3>Problem data and results</h3>
+  <p>
+    $L = 1$ m, $h = 0.2$ m, $t = 0.02$ m, $E = 210$ GPa, $\nu = 0.3$, $P = 10$ kN, plane stress, Q8 elements, 3×3 Gauss points for
+    stiffness, 2×2 for stress. Tip deflection: 1.15389, 1.20967, 1.21941, 1.22185, 1.22262 mm for 26, 74, 242, 866, 3266 unknowns
+    (Python and JavaScript agree to ten digits).
+  </p>
+  <h3>Related</h3>
+  <p>
+    <a href="../geometry-of-stiffness/">The Geometry of Stiffness</a> (stiffness and mass as Hessians, Lagrange and dynamics) and
+    <a href="../quadratic-form-of-design/">The Quadratic Form of Design</a> (finite elements and compliance minimisation).
+  </p>
+  <d-footnote-list></d-footnote-list>
+  <d-citation-list></d-citation-list>
+</d-appendix>
+
+<d-bibliography>
+<script type="text/bibtex">
+@book{timoshenko1951,
+  title     = {Theory of Elasticity},
+  author    = {Timoshenko, Stephen P. and Goodier, J. N.},
+  publisher = {McGraw-Hill},
+  edition   = {2},
+  year      = {1951}
+}
+@article{barlow1976,
+  title   = {Optimal stress locations in finite element models},
+  author  = {Barlow, John},
+  journal = {International Journal for Numerical Methods in Engineering},
+  volume  = {10},
+  number  = {2},
+  pages   = {243--251},
+  year    = {1976}
+}
+@book{zienkiewicz2013,
+  title     = {The Finite Element Method: Its Basis and Fundamentals},
+  author    = {Zienkiewicz, O. C. and Taylor, R. L. and Zhu, J. Z.},
+  publisher = {Butterworth-Heinemann},
+  edition   = {7},
+  year      = {2013}
+}
+@book{hughes1987,
+  title     = {The Finite Element Method: Linear Static and Dynamic Finite Element Analysis},
+  author    = {Hughes, Thomas J. R.},
+  publisher = {Prentice-Hall},
+  year      = {1987}
+}
+@book{bathe1996,
+  title     = {Finite Element Procedures},
+  author    = {Bathe, Klaus-J{\"u}rgen},
+  publisher = {Prentice Hall},
+  year      = {1996}
+}
+@book{cook2002,
+  title     = {Concepts and Applications of Finite Element Analysis},
+  author    = {Cook, Robert D. and Malkus, David S. and Plesha, Michael E. and Witt, Robert J.},
+  publisher = {Wiley},
+  edition   = {4},
+  year      = {2002}
+}
+</script>
+</d-bibliography>
+
+<script src="fem.js"></script>
+</body>
+</html>
