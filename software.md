@@ -87,7 +87,6 @@ Contact me if you need help
 * **Author:** J.Morlier
 Here are two examples available for free
 
-</div>
 
 
 <div class="box box--wide" markdown="1">
