@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MDO (Part 2): aerostructural application</title>
+  <!-- Distill template (https://github.com/distillpub/template, Apache-2.0), built locally. -->
+  <script src="template.v2.js"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<d-front-matter>
+  <script type="text/json">{
+  "title": "MDO (Part 2): aerostructural application",
+  "description": "Part 2 of 2. A lifting line coupled to a wing box: solve the coupled analysis four ways, differentiate it with the adjoint, optimize the wing including its span, and watch sequential design fail on a real wing.",
+  "published": "December 7, 2026",
+  "authors": [
+    {
+      "author": "Joseph Morlier",
+      "authorURL": "https://mid2supaero.github.io",
+      "affiliations": [{"name": "ISAE-SUPAERO, University of Toulouse", "url": "https://www.isae-supaero.fr"}]
+    },
+    {
+      "author": "Claude",
+      "authorURL": "https://www.anthropic.com",
+      "affiliations": [{"name": "Anthropic", "url": "https://www.anthropic.com"}]
+    }
+  ],
+  "katex": { "delimiters": [ {"left": "$", "right": "$", "display": false}, {"left": "$$", "right": "$$", "display": true} ] }
+  }</script>
+</d-front-matter>
+
+<d-title>
+  <h1>MDO (Part 2): aerostructural application</h1>
+  <p>Part 2 of 2 — A lifting line coupled to a wing box. We solve the coupled analysis four ways, differentiate it with the adjoint, optimize the wing (span included), and watch the sequential design process fail on a real wing.</p>
+</d-title>
+
+<d-byline></d-byline>
+
+<d-article>
+
+<p class="series"><b>Part 2 of 2.</b> Application. &nbsp;←&nbsp; <a href="../mdo-theory/">Part 1: theory</a>.
+  &nbsp;·&nbsp; <a href="assets/mdo_part2_aerostructural.ipynb">Guided notebook for this part</a></p>
+
+<p>
+  Part 1 ended with a promise: take everything (residuals, couplings, adjoints, MDF) and apply it to a real design problem.
+  The problem is the most classical one in aircraft MDO, the <b>wing</b>. Aerodynamics would like a long, slender wing, because a large span lowers the induced drag.
+  Structures would like a short, stiff, light one, because bending moments grow with span. Both disciplines also talk to each other all the time:
+  the air loads bend the wing, and the bent wing, through its twist, changes the air loads. The objective that arbitrates is the <b>fuel burn</b> over a mission.
+</p>
+
+<figure class="imgfig l-body">
+  <img src="assets/fig-coupled-model.webp" alt="XDSM-like diagram of the aerostructural model: shape and structural sizing feed the aerodynamic and structural solvers, which exchange surface pressures and displacements, then weight, drag and lift, stresses and fuel consumption are computed">
+  <figcaption>The aerostructural analysis: an aerodynamic and a structural solver exchange pressures and displacements; weight, drag, lift, stresses and fuel burn are computed from the converged result. After Martins and Ning<d-cite key="martins2021"></d-cite>, chapter 13.</figcaption>
+</figure>
+
+<h2>A model small enough to understand</h2>
+
+<p>
+  Everything below runs in your browser, and the same model runs in the <a href="assets/mdo_part2_aerostructural.ipynb">companion notebook</a> in a few seconds.
+  It is deliberately reduced so that every line is readable, but it keeps the physics that makes MDO necessary.
+  Half of a symmetric wing is split into $N=10$ spanwise panels.
+</p>
+<ul>
+  <li><b>Aerodynamics</b>: a lifting line made of $N$ horseshoe vortices. The unknowns are the circulations $\Gamma_i$ of each panel. The wing area is fixed at $S=50\,\mathrm{m}^2$, so the chord is $c=S/b$ and a longer wing is a slenderer one.</li>
+  <li><b>Structures</b>: an Euler–Bernoulli cantilever beam, with $N$ finite elements, representing the wing box. Its bending stiffness is $EI = E\,\tfrac12 (w\,c)(h\,c)^2\,t$: two skins of thickness $t$ carry the bending, and box width and depth are fixed fractions of the chord. The unknowns are the deflections and slopes $d$ of the nodes.</li>
+  <li><b>Coupling</b>: the lift of each panel loads the beam; the slope of the beam, through the sweep $\Lambda=20^\circ$, <em>washes out</em> the local angle of attack: $\alpha_\mathrm{eff}=\alpha+\theta\,\eta-\tan\Lambda\,\mathrm{d}w/\mathrm{d}y$. A wing that bends up unloads its tip.</li>
+  <li><b>Outputs</b>: lift, induced and parasitic drag, wing mass (with a factor for ribs and fasteners), skin stress, and the Breguet fuel burn $f=W\left(e^{\,R\,c_T D/(V L)}-1\right)$.</li>
+</ul>
+
+<figure class="imgfig l-body">
+  <img src="assets/oas.webp" alt="Planform of a tapered swept wing with the VLM mesh, the FEM elements along the elastic axis and the representative wing-box segments">
+  <figcaption>The idea behind this kind of model: a vortex-lattice mesh for the air, a beam along the elastic axis for the structure. Our version has one chordwise strip. Figure after OpenAeroStruct<d-cite key="jasa2018"></d-cite>.</figcaption>
+</figure>
+
+<figure class="imgfig l-body">
+  <img src="assets/fig-wing-states.webp" alt="Wing split into panels. Left half: circulation Gamma on each panel. Right half: nodal displacement d_z and rotation d_theta along the beam">
+  <figcaption>The two sets of state variables. Left: one circulation $\Gamma$ per panel. Right: a deflection $d_z$ and a rotation $d_\theta$ per node. After Martins and Ning<d-cite key="martins2021"></d-cite>.</figcaption>
+</figure>
+
+<h2>Two residual equations, one coupled system</h2>
+
+<p>
+  Each discipline is written in <em>residual form</em>, exactly as in Part 1. With the circulations $\Gamma$ and the structural displacements $d$ as states, and the design variables
+  $x=(\alpha,\,b,\,\theta,\,t_1,\dots,t_4)$ (angle of attack, span, tip twist, and four skin thicknesses interpolated along the span):
+</p>
+$$
+\underbrace{A(b)\,\Gamma - v(x,\,d)}_{r_1\;(\text{aerodynamics})}=0,
+\qquad
+\underbrace{K(b,\,t)\,d - q(\Gamma)}_{r_2\;(\text{structures})}=0 .
+$$
+<p>
+  $A$ is the aerodynamic influence matrix, $v$ the boundary condition (a normal-flow condition that includes the washout), $K$ the beam stiffness matrix and $q$ the loads that the lift transmits to the nodes.
+  The first residual needs the displacements; the second needs the circulations. That two-way dependence is the whole difficulty.
+</p>
+
+<figure class="imgfig l-body" style="max-width:520px;margin-left:auto;margin-right:auto">
+  <img src="assets/fig-coupling.webp" alt="Block diagram: aerodynamics A(d) Gamma - v(d) = 0 sends Gamma to structures K d - q(Gamma) = 0, which sends d back to aerodynamics">
+  <figcaption>The coupling loop. Circulations go to the structure as loads; displacements go back to the aerodynamics as a change of the angle of attack.</figcaption>
+</figure>
+
+<h2>Solving the coupled analysis (MDA)</h2>
+
+<p>
+  The <b>multidisciplinary analysis</b> finds the states $(\Gamma,d)$ for a given design. We have four choices from Part 1.
+  <b>Jacobi</b> solves both disciplines from the previous iterate, in parallel. <b>Gauss–Seidel</b> uses the newest circulations to compute the displacements at once, so it needs fewer iterations,
+  and <b>Aitken relaxation</b> adapts a scalar step to accelerate it. Finally <b>Newton</b> linearizes the whole residual:
+</p>
+$$
+\begin{bmatrix} A & -\partial v/\partial d\\ -\partial q/\partial\Gamma & K \end{bmatrix}
+\begin{bmatrix} \Delta\Gamma\\ \Delta d \end{bmatrix} = -\begin{bmatrix} r_1\\ r_2 \end{bmatrix}.
+$$
+<p>
+  Here the residuals are <em>linear</em> in the states, so Newton's method is exact after a single linear solve, the best possible “convergence history”.
+  The fixed-point methods converge only if the coupling is weak enough: the error is multiplied at each iteration by the spectral radius $\rho$ of the iteration matrix.
+  At the baseline design $\rho_\mathrm{Jacobi}\approx 0.59$ and $\rho_\mathrm{GS}\approx 0.34$, which is $0.59^2$: one Gauss–Seidel sweep does the work of two Jacobi iterations.
+</p>
+
+<p>
+  Try the figure. Make the skins thin and the wing becomes flexible: the loop gain rises, the fixed-point iterations slow down, and eventually they diverge, while Newton does not care.
+</p>
+
+<div class="fig l-body-outset" id="fig-mda-wing"></div>
+
+<div class="think"><b>Try this.</b> Set the skin to 8 mm and press “Trim α”. How many iterations does Gauss–Seidel need? Then raise the twist by 3°: why does the lift go down even though the wing is at the same α?
+  (Answer: more tip incidence, but the extra load also bends the wing further, and the washout takes part of it back.)</div>
+
+<h2>Coupled derivatives</h2>
+
+<p>
+  A gradient-based optimizer needs $\mathrm{d}f/\mathrm{d}x$, and the function $f$ depends on $x$ twice: directly, and through the states that solve $r(u,x)=0$. With $u=(\Gamma,d)$:
+</p>
+$$
+\frac{\mathrm{d}F}{\mathrm{d}x}=\frac{\partial F}{\partial x}-\underbrace{\frac{\partial F}{\partial u}\left(\frac{\partial r}{\partial u}\right)^{-1}}_{\psi^{\mathsf T}\ \text{(adjoint)}}\frac{\partial r}{\partial x}.
+$$
+<p>
+  This is the formula of Part 1. In the matrix $\partial r/\partial u$ the diagonal blocks are the two disciplines, and the off-diagonal blocks <em>are the coupling</em>.
+  The design structure matrix below shows it: the heavy dark blocks are the state residuals $r_\Gamma$ and $r_d$, and their mutual off-diagonal blocks carry the coupling.
+  One adjoint solve gives all the sensitivities of <em>one function</em>; we have twelve functions (fuel burn, lift minus weight, ten element stresses) and seven variables, so that is cheap.
+  The partial derivatives themselves are computed with the complex-step trick, which is accurate to machine precision.
+</p>
+
+<figure class="imgfig l-body">
+  <img src="assets/fig-dsm.webp" alt="Design structure matrix of the aerostructural problem with design variables, intermediate variables and functions">
+  <figcaption>The structure of the coupled problem. Design variables (blue), states and intermediate quantities (dark), functions (red). The dense $\Gamma$–$d$ block is the coupling. After Martins and Ning<d-cite key="martins2021"></d-cite>.</figcaption>
+</figure>
+
+<p>
+  What if we ignore the off-diagonal blocks, treating each discipline as if the other were frozen? The table shows that this feed-forward shortcut is not an approximation but an error:
+  the sensitivity to the tip twist is off by a factor of three, the sensitivity to the span by 22 %. The coupled adjoint, in contrast, matches finite differences to five digits.
+</p>
+
+<div class="fig l-body-outset" id="fig-derivs"></div>
+
+<h2>Optimizing the wing (MDF)</h2>
+
+<p>
+  We use the <b>MDF</b> architecture of Part 1: the optimizer sees only the design variables, and each time it needs a function value, a full MDA is run (here, a Newton solve). The problem:
+</p>
+$$
+\begin{aligned}
+\min_{\alpha,\;b,\;\theta,\;t_1\ldots t_4}\quad & f \quad(\text{fuel burn})\\
+\text{s.t.}\quad & L = W \quad(\text{level flight})\\
+& 2.5\,|\sigma_i|\le\sigma_\mathrm{yield},\quad i=1\ldots10 \quad(\text{a 2.5 g manoeuvre})\\
+& \text{bounds on } b,\ \theta,\ t_k.
+\end{aligned}
+$$
+<p>
+  SciPy's SLSQP, fed with the adjoint gradients, converges in a couple of dozen iterations. Starting from a plain 28 m wing with 28 mm skins everywhere, the fuel burn falls by 27 %, from 2622 to 1915 kg.
+  The optimizer lengthens the wing, shaves the skins toward the tip until the stress constraint is active all along the span (only the root, where the moment is highest, stays thick), and adds washout to unload the tip.
+  Note the L/D: <em>lower</em> than the baseline, because the objective is fuel, not L/D; the weight saving is worth more than the extra drag.
+</p>
+
+<div class="fig l-body-outset" id="fig-optwing"></div>
+
+<h2>Why not make the wing even longer?</h2>
+
+<p>
+  The optimizer chose a span of about 33.5 m. To see why, we optimize all the other variables again at fixed spans between 20 and 40 m. Induced drag falls steeply with span,
+  while the wing mass rises sharply, because both the bending moment and the thickness needed to carry it rise with $b$. The fuel burn is the sum of the two stories, and its minimum is a compromise that neither discipline would choose.
+</p>
+
+<div class="fig l-body-outset" id="fig-span"></div>
+
+<h2>Sequential design fails again</h2>
+
+<p>
+  Part 1 showed the sequential trap on a two-variable toy. Here it is on the wing, reduced to two variables so that we can draw the design space: the tip twist $\theta$ (an “aerodynamic” variable) and a uniform skin thickness $t$ (a “structural” variable), with the span fixed at 28 m and $\alpha$ trimmed for $L=W$.
+  The aerodynamicist picks the twist that minimizes drag for the current structure. The structural engineer then picks the thinnest skin that meets the stress limit for that twist. Repeat.
+</p>
+
+<div class="fig l-body-outset" id="fig-seq-wing"></div>
+
+<p>
+  The process stops on the stress boundary at a design that burns 4.3 % more fuel than the MDO optimum: 2510 kg against 2407 kg. In a real aircraft, with thousands of variables, the gap is not smaller.
+  The optimum is reached only by moving twist and thickness <em>together</em> along the constraint, which is what the gradient-based MDO does, because the coupled derivatives know how the two disciplines trade.
+</p>
+
+<h2>Summary</h2>
+<table class="summary-table">
+  <tr><th>Step</th><th>What we did</th><th>What we learned</th></tr>
+  <tr><td>Model</td><td>lifting line + wing box in residual form</td><td>$r_1=A\Gamma-v(d)$, $r_2=Kd-q(\Gamma)$</td></tr>
+  <tr><td>MDA</td><td>Jacobi, Gauss–Seidel, Aitken, Newton</td><td>fixed-point rate is the spectral radius; Newton is exact for a linear residual</td></tr>
+  <tr><td>Derivatives</td><td>coupled adjoint, complex-step partials</td><td>ignoring the coupling blocks gives wrong gradients (up to a factor of three)</td></tr>
+  <tr><td>Optimization</td><td>MDF with SLSQP</td><td>−27 % fuel burn; span, twist and thickness found together</td></tr>
+  <tr><td>Span study</td><td>re-optimization at fixed spans</td><td>the optimum balances induced drag against structural mass</td></tr>
+  <tr><td>Sequential vs. MDO</td><td>alternating twist and thickness</td><td>stalls on the stress limit: +4.3 % fuel</td></tr>
+</table>
+
+<p>
+  The model here is an educational one and its numbers are not a certified design. From here, the natural steps are to add chordwise resolution (a vortex-lattice method), a fuel-weight coupling, more mission points, and to let a framework like OpenMDAO<d-cite key="gray2019"></d-cite> manage the derivatives.
+  OpenAeroStruct<d-cite key="jasa2018"></d-cite> does exactly that, with the same structure as the model in this article.
+</p>
+
+</d-article>
+
+<d-appendix>
+  <h3>Companion material</h3>
+  <p>
+    Guided notebook, nine steps with “your turn” exercises (NumPy, SciPy, Matplotlib):
+    <a href="assets/mdo_part2_aerostructural.ipynb">mdo_part2_aerostructural.ipynb</a>. Run it step by step: build the aerodynamic model, the structural model, couple them, solve the MDA with four methods, trim the wing, check the adjoint against finite differences, optimize, study the span, and reproduce the sequential-versus-MDO comparison.
+  </p>
+  <h3>Model parameters</h3>
+  <p>
+    Cruise: density 0.38 kg/m³, speed 230 m/s. Wing area 50 m² (fixed), sweep 20°, aluminium ($E=70$ GPa, yield 450 MPa, density 2800 kg/m³), wing box 0.50 c wide and 0.12 c deep, non-structural mass factor 4.5,
+    fixed weight 17.5 t, parasitic drag coefficient 0.014, range 3000 km, thrust-specific fuel consumption $1.6\times10^{-4}$ s⁻¹, load factor 2.5.
+  </p>
+  <h3>Credits</h3>
+  <p>
+    The problem formulation follows chapter 13 of <em>Engineering Design Optimization</em> by Martins and Ning<d-cite key="martins2021"></d-cite>; several of the diagrams above are adapted from that chapter and from OpenAeroStruct, and remain the property of their authors.
+    The simplified model, the code and the notebook were written for this course and are not those of the book.
+  </p>
+  <d-footnote-list></d-footnote-list>
+  <d-citation-list></d-citation-list>
+</d-appendix>
+
+<d-bibliography>
+<script type="text/bibtex">
+@book{martins2021,
+  title     = {Engineering Design Optimization},
+  author    = {Martins, Joaquim R. R. A. and Ning, Andrew},
+  publisher = {Cambridge University Press},
+  year      = {2021},
+  doi       = {10.1017/9781108980647}
+}
+@article{gray2019,
+  title   = {OpenMDAO: an open-source framework for multidisciplinary design, analysis, and optimization},
+  author  = {Gray, Justin S. and Hwang, John T. and Martins, Joaquim R. R. A. and Moore, Kenneth T. and Naylor, Bret A.},
+  journal = {Structural and Multidisciplinary Optimization},
+  volume  = {59},
+  pages   = {1075--1104},
+  year    = {2019}
+}
+@article{jasa2018,
+  title   = {Open-source coupled aerostructural optimization using Python},
+  author  = {Jasa, John P. and Hwang, John T. and Martins, Joaquim R. R. A.},
+  journal = {Structural and Multidisciplinary Optimization},
+  volume  = {57},
+  pages   = {1815--1827},
+  year    = {2018}
+}
+</script>
+</d-bibliography>
+
+<script src="../mdo-common.js"></script>
+<script src="data.js"></script>
+<script src="figures.js"></script>
+</body>
+</html>

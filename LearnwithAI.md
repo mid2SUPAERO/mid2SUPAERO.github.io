@@ -43,6 +43,34 @@ The Distill journal was founded as an adapter between traditional and online sci
 
 
 <div class="box box--wide box--thumb" markdown="1">
+<a class="thumb" href="/mdo-theory/" tabindex="-1" aria-hidden="true"><img src="/mdo-theory/thumb.webp" alt="Figure from: MDO (Part 1): theory (DRAFT)" loading="lazy"></a>
+
+<div class="box__text" markdown="1">
+
+### [MDO (Part 1): theory (DRAFT)](/mdo-theory/)
+* **Authors:** Joseph Morlier and Claude
+* **Published:** December 2026
+
+**Summary:** Part 1 of 2 — Why a good aircraft is a compromise, and the mathematics that lets a computer find it: quadratic forms, gradients and Hessians, optimality conditions, adjoints, coupled analyses and the cost of nesting them. With a guided notebook.
+
+</div>
+</div>
+
+<div class="box box--wide box--thumb" markdown="1">
+<a class="thumb" href="/mdo-aerostructural/" tabindex="-1" aria-hidden="true"><img src="/mdo-aerostructural/thumb.webp" alt="Figure from: MDO (Part 2): aerostructural application (DRAFT)" loading="lazy"></a>
+
+<div class="box__text" markdown="1">
+
+### [MDO (Part 2): aerostructural application (DRAFT)](/mdo-aerostructural/)
+* **Authors:** Joseph Morlier and Claude
+* **Published:** December 2026
+
+**Summary:** Part 2 of 2 — A lifting line coupled to a wing box: four ways to solve the coupled analysis, adjoint derivatives, a 27 % fuel-burn reduction, the span trade-off, and sequential design failing on a real wing. With a guided notebook.
+
+</div>
+</div>
+
+<div class="box box--wide box--thumb" markdown="1">
 
 <a class="thumb" href="/surrogate/" tabindex="-1" aria-hidden="true"><img src="/assets/images/thumb-surrogate.webp" alt="Figure from: What is a surrogate model?" loading="lazy"></a>
 

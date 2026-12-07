@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MDO (Part 1): theory</title>
+  <!-- Distill template (https://github.com/distillpub/template, Apache-2.0), built locally. -->
+  <script src="template.v2.js"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<d-front-matter>
+  <script type="text/json">{
+  "title": "MDO (Part 1): theory",
+  "description": "Part 1 of 2. Why a good aircraft is a compromise, and the mathematics that lets a computer find it: quadratic forms, gradients and Hessians, optimality conditions, adjoints, coupled analyses and the cost of nesting them.",
+  "published": "December 7, 2026",
+  "authors": [
+    {
+      "author": "Joseph Morlier",
+      "authorURL": "https://mid2supaero.github.io",
+      "affiliations": [{"name": "ISAE-SUPAERO, University of Toulouse", "url": "https://www.isae-supaero.fr"}]
+    },
+    {
+      "author": "Claude",
+      "authorURL": "https://www.anthropic.com",
+      "affiliations": [{"name": "Anthropic", "url": "https://www.anthropic.com"}]
+    }
+  ],
+  "katex": { "delimiters": [ {"left": "$", "right": "$", "display": false}, {"left": "$$", "right": "$$", "display": true} ] }
+  }</script>
+</d-front-matter>
+
+<d-title>
+  <h1>MDO (Part 1): theory</h1>
+  <p>Part 1 of 2 — Why a good aircraft is a compromise, and the mathematics that lets a computer find it: quadratic forms, gradients, optimality conditions, adjoints, coupled analyses, and the price of nesting them.</p>
+</d-title>
+
+<d-byline></d-byline>
+
+<d-article>
+
+<p class="series"><b>Part 1 of 2.</b> Theory. &nbsp;→&nbsp; <a href="../mdo-aerostructural/">Part 2: an aerostructural wing, step by step</a>.
+  &nbsp;·&nbsp; <a href="assets/mdo_part1_theory.ipynb">Guided notebook for this part</a></p>
+
+<p>
+  Aeronautics is a multidisciplinary science. From an engineer's point of view, an airplane is a trade-off between disciplines:
+  structures, propulsion, aerodynamics, control, and more. If one discipline gets too much weight in the design, the result is an
+  exotic aircraft that is wonderful for its own department and poor for everyone else.
+</p>
+
+<figure class="imgfig l-body">
+  <img src="assets/dept-aircraft.webp" alt="Cartoon of an aircraft assembled from the preferred parts of each department: service, equipment, armament, wing, electrical, aerodynamics, empennage, power plant, stress groups">
+  <figcaption>Each department building its own aircraft. Can we do better?</figcaption>
+</figure>
+
+<p>
+  <b>Multidisciplinary design optimization</b> (MDO) is a design methodology that optimizes a complex system by considering several
+  disciplines <em>simultaneously</em>. In industry, teams usually work within their own discipline: they optimize their component locally and
+  hand the design to the next team. This sequential strategy is, as we will see in the last figure of this article, mathematically
+  bound to give suboptimal designs. All the expertise of an aeronautical engineer is to make the compromises that lead to the
+  “good” design; the question of MDO is how to <em>automate</em> that process.
+</p>
+
+<div class="keybox">
+  MDO means <em>Multidisciplinary D… Optimization</em>. But the D is for… <b>Design</b>!
+</div>
+
+<p>
+  The idea applies beyond aeronautics (automotive, consumer electronics, buildings…). The industrial success of structural optimization in the
+  1970s motivated the emergence of multidisciplinary optimization in the 1980s. Jaroslaw Sobieski in particular defended
+  decomposition methods designed for MDO applications<d-cite key="sobieski1990"></d-cite>, and many formulations followed;
+  in 2013 Martins and Lambe published an exhaustive review of the architectures in the AIAA Journal<d-cite key="martins2013"></d-cite>.
+  The largest applications remain aeronautical: the Blended Wing Body, for instance, used MDO extensively at the conceptual design level, with
+  aerodynamics, structural mechanics, propulsion and economics in the loop.
+</p>
+<p>
+  This first part gives the mathematical foundations in the order a student needs them: a warm-up with quadratic forms, the optimization
+  problem and its optimality conditions, an adjoint example, and then the step from optimization to <em>multidisciplinary</em> optimization.
+  <a href="../mdo-aerostructural/">Part 2</a> applies everything to a coupled aerostructural wing. The companion notebooks follow the same
+  order, with questions along the way.
+</p>
+
+<h2>Warm-up: scalar product, bilinear and quadratic forms</h2>
+<p>
+  Let $\mathbf x$ and $\mathbf y$ be vectors of dimension $m$. Their <strong>scalar product</strong> sums the products of the components,
+  $\langle \mathbf x,\mathbf y\rangle = x_1y_1+\dots+x_my_m = \mathbf x^{\mathsf T}\mathbf y=\mathbf y^{\mathsf T}\mathbf x$, the norm is
+  $\|\mathbf x\|=\sqrt{\mathbf x^{\mathsf T}\mathbf x}$, and Schwarz's inequality holds: $|\mathbf x^{\mathsf T}\mathbf y|\le\|\mathbf x\|\,\|\mathbf y\|$.
+</p>
+<p>
+  A <strong>bilinear form</strong> in the variables $x_i$ and $y_j$ is the scalar $B=\sum_{i,j}a_{ij}x_iy_j=\mathbf x^{\mathsf T}A\,\mathbf y$,
+  where $A$ is the $m\times n$ matrix of coefficients. Its size is $1\times m\cdot m\times n\cdot n\times1 = 1\times1$: a scalar, so it equals its own transpose,
+  $\mathbf x^{\mathsf T}A\mathbf y=\mathbf y^{\mathsf T}A^{\mathsf T}\mathbf x$, using $(AB)^{\mathsf T}=B^{\mathsf T}A^{\mathsf T}$.
+  That one remark gives both gradients:
+</p>
+$$\nabla_{\mathbf x}B = A\,\mathbf y,\qquad \nabla_{\mathbf y}B=A^{\mathsf T}\mathbf x .$$
+<p>
+  The <strong>quadratic form</strong> is the special case $Q(\mathbf x)=\mathbf x^{\mathsf T}A\mathbf x$. The vector $\mathbf x$ appears twice, so
+  we differentiate with respect to “the left $\mathbf x$” and “the right $\mathbf x$” and add the two contributions. The first gives $A\mathbf x$; for the second we
+  transpose the scalar to bring that $\mathbf x$ to the left. The result is
+</p>
+$$\nabla Q(\mathbf x)=(A+A^{\mathsf T})\,\mathbf x\ \ \overset{A=A^{\mathsf T}}{=}\ \ 2A\mathbf x .$$
+<p>
+  Note what this says: <em>only the symmetric part of $A$ matters</em> in a quadratic form. In the figure, make $A$ non-symmetric and watch the
+  true gradient (orange) separate from the naive $2A\mathbf x$ (white).
+</p>
+
+<div class="fig l-body-outset" id="fig-quad"></div>
+
+<p>
+  To read a quadratic form from its matrix, the coefficients of $x_i^2$ are on the diagonal and the coefficient of $x_ix_j$ is split evenly between the $(i,j)$ and
+  $(j,i)$ entries. For
+  $A=\begin{bmatrix}3&2&0&5\\2&-1&4&-3\\0&4&-2&-4\\5&-3&-4&7\end{bmatrix}$ this gives
+  $3x_1^2-x_2^2-2x_3^2+7x_4^2+4x_1x_2+10x_1x_4+8x_2x_3-6x_2x_4-8x_3x_4$. SymPy confirms it in one line, as the notebook shows
+  (<code>sp.expand(x.T*A*x)</code>).
+</p>
+<p>
+  The same “think in whole vectors, not in components” attitude gives $\mathrm d(A\mathbf x)=A\,\mathrm d\mathbf x$ for a constant matrix, and for $f=\mathbf x^{\mathsf T}A\mathbf x$:
+  $\mathrm df=(\mathbf x+\mathrm d\mathbf x)^{\mathsf T}A(\mathbf x+\mathrm d\mathbf x)-\mathbf x^{\mathsf T}A\mathbf x=\mathbf x^{\mathsf T}(A+A^{\mathsf T})\,\mathrm d\mathbf x$
+  once the term in $\mathrm d\mathbf x^{\mathsf T}A\,\mathrm d\mathbf x$ is dropped as negligible. Doing the same computation component by component is awkward, error-prone and quickly
+  becomes worse for more complicated functions.
+</p>
+
+<h2>The optimization problem</h2>
+<p>
+  Let $f(\mathbf x)$ be a scalar function of $n$ continuous <em>decision variables</em> $\mathbf x\in\mathbb R^n$ (the <em>objective function</em>). Numerical optimization is the minimization
+  of $f$ subject to constraints on $\mathbf x$:
+</p>
+$$\min_{\mathbf x\in\mathbb R^n} f(\mathbf x)\quad\text{subject to}\quad g_k(\mathbf x)\le 0,\ k=1,\dots,m;\qquad h_k(\mathbf x)=0,\ k=1,\dots,r.$$
+<p>
+  The <em>feasible region</em> is the set of points that satisfy all the constraints. Maximization is the same problem in disguise:
+  $\max f=-\min(-f)$, with $\hat g=-g$ for constraints written $g\ge0$.
+</p>
+<p>
+  Optimization algorithms for continuous variables are iterative: <em>initialize</em> with a guess, <em>iterate</em> to produce a sequence of improving estimates, and
+  <em>stop</em> when termination conditions are met. Most of them use the function values, the first or second derivatives of $f$, $g$ and $h$, and information gathered at previous iterations.
+  Following Nocedal and Wright<d-cite key="nocedal2006"></d-cite>, a good algorithm should be
+  <b>robust</b> (work from a broad range of starting points and problems), <b>efficient</b> (in time and memory) and <b>accurate</b> (precise, yet not sensitive to errors in the data or to round-off).
+  There are trade-offs between speed and memory, or between speed and robustness.
+</p>
+<p>
+  A global minimizer is hard to find in general, because we only know $f$ locally. What we <em>can</em> test is local optimality, and that is entirely a matter of gradients and Hessians.
+</p>
+
+<h2>It all starts with the gradient</h2>
+<p>
+  For a differentiable $f:\mathbb R^n\to\mathbb R$, the gradient $\nabla f$ is the vector of first partial derivatives. It is perpendicular to the contours and points in the direction of
+  <em>maximum increase</em>. For a twice differentiable $f$, the <strong>Hessian</strong> $H f=\left[\partial^2f/\partial x_i\partial x_j\right]$ collects the second derivatives, and one relation is worth keeping in mind:
+  <em>the Hessian is the Jacobian of the gradient</em>, $H f(\mathbf x)=J(\nabla f(\mathbf x))$.
+</p>
+<div class="eqbox">
+  <b>Example.</b> $f(\mathbf x)=2x_1x_2^3+3x_2^2x_3+x_3^3x_1$ at $\mathbf p=(1,2,3)$. By hand,
+  $\nabla f=(2x_2^3+x_3^3,\ 6x_1x_2^2+6x_2x_3,\ 3x_2^2+3x_3^2x_1)=(43,\,60,\,39)$ and
+  $$Hf(\mathbf p)=\begin{bmatrix}0&24&27\\24&42&12\\27&12&18\end{bmatrix}.$$
+</div>
+<p>
+  Python reproduces this with an <em>automatic differentiation</em> (AD) package. Unlike finite differences, AD differentiates the program itself, with no step size to tune; and a Hessian is just
+  “the Jacobian of the gradient”, so composing the tools twice gives it:
+</p>
+<d-code block language="python">
+import jax, jax.numpy as jnp
+f = lambda x: 2*x[0]*x[1]**3 + 3*x[1]**2*x[2] + x[2]**3*x[0]
+p = jnp.array([1., 2., 3.])
+jax.grad(f)(p)                         # [43., 60., 39.]
+jax.jacfwd(jax.jacrev(f))(p)           # the Hessian: jacobian of the gradient
+</d-code>
+<p>
+  The gradients computed with AD are much more accurate and efficient than finite differences. (CasADi, which we meet below, is an AD framework specialized for optimization,
+  but be warned: it is not a conventional AD tool that differentiates existing code; the model must be re-expressed with CasADi syntax<d-cite key="andersson2019"></d-cite>.)
+</p>
+
+<h2>Conditions for a local minimum</h2>
+<p>
+  A point $\mathbf x^*$ is a local minimizer if $f(\mathbf x^*)\le f(\mathbf x)$ for all $\mathbf x$ in a neighbourhood. Expanding to second order, with $\mathbf y$ any direction and $h$ a small step,
+</p>
+$$f(\mathbf x^*+h\mathbf y)=f(\mathbf x^*)+h\,\nabla f(\mathbf x^*)^{\mathsf T}\mathbf y+\tfrac12h^2\,\mathbf y^{\mathsf T}\nabla^2f(\mathbf x^*)\,\mathbf y+O(h^3).$$
+<p>
+  For $\mathbf x^*$ to be below all its neighbours, the first-order term must vanish and the second-order term must be non-negative. This gives three conditions:
+</p>
+<ul>
+  <li><b>FONC</b> (first-order necessary): $\nabla f(\mathbf x^*)=0$. The function is not changing at $\mathbf x^*$.</li>
+  <li><b>SONC</b> (second-order necessary): $Hf(\mathbf x^*)$ is positive <em>semi</em>-definite. You are “in a bowl”, though you do not know a priori whether it is deep.</li>
+  <li><b>SOSC</b> (second-order sufficient): $\nabla f(\mathbf x^*)=0$ <em>and</em> $Hf(\mathbf x^*)$ is positive <em>definite</em>. Then $\mathbf x^*$ is a strong local minimizer.</li>
+</ul>
+
+<figure class="imgfig l-body">
+  <img src="assets/stationary-points.webp" alt="Three surfaces with a zero-gradient point: a dome, a saddle and a bowl">
+  <figcaption>Three kinds of zones where the gradient is zero: a local maximum (negative definite Hessian), a saddle (indefinite: not a minimum) and a bowl (positive definite: a local minimum).</figcaption>
+</figure>
+
+<p>
+  Himmelblau's function, $f=(x_1^2+x_2-11)^2+(x_1+x_2^2-7)^2$, has all three kinds. At $\mathbf x^*=(3,2)$ the gradient is zero and the Hessian is
+  $\begin{bmatrix}74&20\\20&34\end{bmatrix}$ with eigenvalues $82.28$ and $25.72$: positive definite, so SOSC holds. Click in the landscape below to check any other point, then let gradient descent
+  or Newton's method run from it. Notice that Newton, which solves $H\,\mathbf d=-\nabla f$, is attracted to <em>any</em> stationary point, including saddles and the maximum: it looks for a zero of the gradient, not for a minimum.
+</p>
+
+<div class="fig l-body-outset" id="fig-himmelblau"></div>
+
+<p>
+  In SciPy the Rosenbrock function (<code>rosen</code>, <code>rosen_der</code>, <code>rosen_hess</code>) can be used to check FONC at $(1,1)$ in two lines; with other test functions
+  it is easy to build the gradient and Hessian with AD. The Hessian eigenvalues at the Rosenbrock minimum are $0.4$ and $1001.6$: a long, narrow valley, the reason why plain gradient descent needs thousands of iterations
+  where BFGS needs about thirty (see Step 4 of the notebook).
+</p>
+<p>
+  The general nonlinear programming (NLP) form handled by solvers such as IPOPT, SNOPT, WORHP or KNITRO is
+  $\min_x f(x,p)$ subject to $x_{lb}\le x\le x_{ub}$ and $g_{lb}\le g(x,p)\le g_{ub}$, where $p$ is a vector of known parameters. These solvers need the Jacobian of the constraints and the
+  Hessian of the Lagrangian $L(x,\lambda)=f(x)+\lambda^{\mathsf T}g(x)$.
+</p>
+
+<h2>Constrained optimization and the adjoint</h2>
+<p>
+  An engineering example that is made of nothing but quadratic forms: <b>topology optimization</b>. In the power-law (SIMP) approach, we minimize the compliance (the opposite of stiffness)
+</p>
+$$\min_{\mathbf x}\ C(\mathbf x)=\mathbf U^{\mathsf T}K\mathbf U=\sum_{e=1}^N x_e^{\,p}\,\mathbf u_e^{\mathsf T}\mathbf k_0\mathbf u_e\quad\text{subject to}\quad \frac{V(\mathbf x)}{V_0}=f,\quad K\mathbf U=\mathbf F,\quad 0<x_{\min}\le\mathbf x\le1,$$
+<p>
+  where $\mathbf x$ are relative densities. The trick on the Young's modulus, $E_e=E_{\min}+x_e^p(E_0-E_{\min})$, avoids singular stiffness matrices. How do we get the gradient cheaply?
+  With $C=\mathbf F^{\mathsf T}\mathbf u=\mathbf u^{\mathsf T}K\mathbf u$ and $K\mathbf u=\mathbf F$ independent of $x$:
+</p>
+$$\frac{\mathrm dC}{\mathrm dx}=2\mathbf u^{\mathsf T}K\frac{\mathrm d\mathbf u}{\mathrm dx}+\mathbf u^{\mathsf T}\frac{\mathrm dK}{\mathrm dx}\mathbf u,\qquad K\frac{\mathrm d\mathbf u}{\mathrm dx}=-\frac{\mathrm dK}{\mathrm dx}\mathbf u\ \Longrightarrow\ \boxed{\frac{\mathrm dC}{\mathrm dx}=-\mathbf u^{\mathsf T}\frac{\mathrm dK}{\mathrm dx}\mathbf u}$$
+<p>
+  <em>Knowing the displacements, you also know the gradients.</em> For density variables, $\mathrm dC/\mathrm dx_e\propto-\mathbf u^{\mathsf T}x_e^{p-1}K'\mathbf u$: increase the density where strain energy is high, decrease it where it is low.
+</p>
+<p>
+  This is a special case of the <b>adjoint method</b>. For a function $\Phi(\rho,\mathbf u(\rho))$ with a residual $R(\rho,\mathbf u)=\mathbf 0$:
+</p>
+<ol>
+  <li>Differentiate with the chain rule: $\dfrac{\mathrm d\Phi}{\mathrm d\rho_e}=\dfrac{\partial\Phi}{\partial\rho_e}+\dfrac{\partial\Phi}{\partial\mathbf u}\dfrac{\partial\mathbf u}{\partial\rho_e}$ and $\dfrac{\partial R}{\partial\rho_e}+\dfrac{\partial R}{\partial\mathbf u}\dfrac{\partial\mathbf u}{\partial\rho_e}=0$. The term $\partial\mathbf u/\partial\rho_e$ is the problem: it needs one solve per design variable.</li>
+  <li>Eliminate it with the residual equation: $\dfrac{\mathrm d\Phi}{\mathrm d\rho_e}=\dfrac{\partial\Phi}{\partial\rho_e}+\underbrace{\dfrac{\partial\Phi}{\partial\mathbf u}\Big(-\dfrac{\partial R}{\partial\mathbf u}\Big)^{-1}}_{\boldsymbol\lambda^{\mathsf T}}\dfrac{\partial R}{\partial\rho_e}$.</li>
+  <li>Solve <em>one</em> adjoint problem: $\dfrac{\partial R}{\partial\mathbf u}^{\!\mathsf T}\boldsymbol\lambda=-\dfrac{\partial\Phi}{\partial\mathbf u}^{\!\mathsf T}$.</li>
+</ol>
+<p>
+  For linear compliance, $\Phi=\mathbf F^{\mathsf T}\mathbf u$ and $R=K\mathbf u-\mathbf F$ give $\partial\Phi/\partial\mathbf u=2\mathbf F$ and $\partial R/\partial\mathbf u=K=K^{\mathsf T}$, hence $\boldsymbol\lambda=-2\mathbf u$:
+  the problem is <em>self-adjoint</em>, and $\mathrm d\Phi/\mathrm d\rho_e=-\mathbf u^{\mathsf T}(\partial K/\partial\rho_e)\mathbf u$ is a negative scaled strain energy. The cost is one extra linear solve <em>per function</em>, independent of the number of design variables:
+  this is what makes optimizing millions of densities (or, in Part 2, a handful of wing variables with a coupled solver) feasible. Try it on the smallest model that shows the structure,
+  a chain of springs; drag the bars to change the design, compare the adjoint with finite differences, then let an <em>optimality-criteria</em> (OC) update find the optimum.
+</p>
+
+<div class="fig l-body-outset" id="fig-adjoint"></div>
+
+<p>
+  At convergence all the bars of the gradient have the same height: <em>uniform strain-energy density</em> is the optimality condition. Because there is a single constraint (volume), such a simple specialized method as OC
+  is enough, in a few lines of code. Several general-purpose solvers are also commonly used: <b>MMA</b> (method of moving asymptotes, the topology-optimization workhorse), <b>SLSQP</b> (handles constraints well),
+  <b>IPOPT</b> (interior point, works well with adjoint sensitivities), <b>NLopt</b> (a library with MMA and SLSQP among others), <b>CasADi</b> and <b>OpenMDAO</b>.
+</p>
+
+<h2>From analysis to <em>multidisciplinary</em> analysis</h2>
+<p>
+  Coupling simulation codes, for instance to perform an aeroelastic analysis, is the first step of the MDO methodology: <em>no MDO without MDA</em> (the A stands for Analysis). A first, deliberately artificial example, taken from Gray et al.<d-cite key="gray2019"></d-cite>:
+  a model with a scalar input $x$, two “disciplines” that define the state variables $(y_1,y_2)$, and a scalar output $f$.
+</p>
+$$\text{Discipline 1: } y_1=y_2^2\qquad\text{Discipline 2: } e^{-y_1y_2}-x\,y_2=0\qquad\text{Output: } f=y_1^2-y_2+3 .$$
+<p>
+  Discipline 1 computes $y_1$ explicitly; discipline 2 computes $y_2$ implicitly. The I/O relations are drawn with an <b>XDSM</b> diagram: inputs on top, outputs on the left, data flowing along the grey lines.
+</p>
+<figure class="imgfig l-body">
+  <img src="assets/xdsm.webp" alt="XDSM diagram of the two-discipline problem">
+  <figcaption>Dependencies of the variables for the two-discipline example (XDSM).</figcaption>
+</figure>
+<p>
+  A real problem has the same structure, only bigger. The aerostructural problem below, available in open source in <a href="https://github.com/mdolab/OpenAeroStruct">OpenAeroStruct</a>, already couples an aerodynamic and a structural model through loads and displacements.
+</p>
+<figure class="imgfig l-body">
+  <img src="assets/oas-xdsm.webp" alt="XDSM of the OpenAeroStruct aerostructural problem">
+  <figcaption>An aerostructural problem as an XDSM (OpenAeroStruct).</figcaption>
+</figure>
+<figure class="imgfig l-body-outset">
+  <img src="assets/oas-meshes.webp" alt="Wing with VLM mesh and wing-box finite elements">
+  <figcaption>The same problem with its simulation tools: a vortex-lattice mesh for the flow, wing-box segments and beam finite elements for the structure.</figcaption>
+</figure>
+<div class="think"><b>Think.</b> What hypothesis is made on the two meshes (fluid and structure)? In this model the aerodynamic and structural meshes share their spanwise stations, so loads and displacements can be passed node to node; with unrelated meshes you would need a load and displacement <em>transfer</em> scheme, and that transfer is itself a source of coupling and of error.</div>
+
+<h3>Shared, local and coupling variables</h3>
+<p>
+  At the level of systems engineering, a system is composed of interacting components, and there are two kinds of interconnection. <b>Shared variables</b> $\mathbf x_s$ are design variables of more than one sub-problem
+  (a quantity that is a design variable of only one sub-problem is a <b>local</b> variable $\mathbf x_\ell$). A <b>coupling variable</b> $\mathbf y_{ij}$ is calculated by one analysis and required as an input by at least one other.
+  Without these connections the sub-problems could be solved independently.
+</p>
+<figure class="imgfig l-body">
+  <img src="assets/partitioned.webp" alt="General partitioned system analysis with N analyses, inputs x, coupling variables y_ij and outputs g_i, h_i">
+  <figcaption>A partitioned system analysis (after J. T. Allison, 2006). Not all $N(N-1)$ couplings necessarily exist. The extra outputs $\mathbf g_i,\mathbf h_i$ are constraints or objectives needed by the optimizer but not by the analysis.</figcaption>
+</figure>
+<p>
+  Each sub-problem $i$ has its own objective, local constraints and variables, and takes the other analyses' outputs as parameters:
+  $\min_{\mathbf x_i} f_i(\mathbf x_i,\mathbf y_{ij})$ subject to $\mathbf g_i\le\mathbf 0$, $\mathbf h_i=\mathbf 0$. The system problem accounts for all of them at once; scalarizing the objectives,
+</p>
+$$\min_{\mathbf x=[\mathbf x_\ell,\mathbf x_s]}\ \sum_{i=1}^N w_i f_i(\mathbf x)\quad\text{subject to}\quad \mathbf g(\mathbf x)=[\mathbf g_1,\dots,\mathbf g_N]\le\mathbf 0,\quad \mathbf h(\mathbf x)=[\mathbf h_1,\dots,\mathbf h_N]=\mathbf 0 .$$
+<p>
+  Implicit in this formulation is the <b>system analysis</b>: finding values of the coupling variables that make the system consistent.
+</p>
+
+<h3>Fixed-point iteration</h3>
+<figure class="imgfig l-body">
+  <img src="assets/two-element.webp" alt="Two analyses coupled by y12 and y21">
+  <figcaption>Two-element coupled system (after J. T. Allison, 2006): $y_{12}$ needs $y_{21}$, which needs $y_{12}$.</figcaption>
+</figure>
+<p>
+  Each analysis depends on the other: the system has <em>feedback coupling</em>. To compute $y_{12}$ we need $y_{21}$; to compute $y_{21}$ we need $y_{12}$. The way out of this chicken-and-egg dilemma is to guess one value, solve the analyses
+  iteratively with updated coupling variables, and stop when the system reaches a stable state: a <b>fixed-point iteration</b> (FPI). Evaluating both analyses with the previous values is the <b>Jacobi</b> ordering; using the newest value as soon as it is available is
+  <b>Gauss–Seidel</b>. Systems with information flowing in one direction only are much easier: a single pass is enough.
+</p>
+<figure class="imgfig l-body">
+  <img src="assets/fpi.webp" alt="Convergence of y12 and y21 by fixed-point iteration">
+  <figcaption>Convergence of the two-element coupled system by FPI (after J. T. Allison, 2006).</figcaption>
+</figure>
+<p>
+  The process converges in many cases, but some systems do not converge at all when it is used. Try it on the example above: the two curves are the two disciplines, their intersection is the consistent state,
+  and the thin path is the iteration. Increase the coupling (decrease $x$) and watch the zigzag slow down, then fail.
+</p>
+
+<div class="fig l-body-outset" id="fig-mda"></div>
+
+<h2>All-in-one: nesting the analysis in the optimization</h2>
+<p>
+  We can solve the system optimization problem by completely solving the system analysis at <em>every iteration</em> of the optimizer, to obtain $\mathbf f$, $\mathbf g$ and $\mathbf h$ for the current $\mathbf x$.
+  Nesting the analysis within the optimization is the <b>all-in-one</b> (AiO) approach, also called nested analysis and design (NAND) or, in Martins and Ning's terminology, the <b>multidisciplinary feasible</b> (MDF) architecture<d-cite key="martins2021"></d-cite>.
+</p>
+<figure class="imgfig l-body">
+  <img src="assets/aio.webp" alt="System optimizer sending x to a system analysis and receiving f, g, h" style="max-width:260px;margin:auto">
+  <figcaption style="text-align:center">AiO system optimization process (after J. T. Allison, 2006).</figcaption>
+</figure>
+<p>
+  AiO is commonly used and straightforward to implement, but it has problems. If the system is strongly coupled, the analysis may need numerous costly iterations, hence a very long computation time. Fixed-point iteration may fail to converge.
+  And the dimension of the optimization problem may be too large to solve. Run the optimizer below on the two-discipline problem and count what a seemingly trivial one-variable optimization costs.
+</p>
+
+<div class="fig l-body-outset" id="fig-aio"></div>
+
+<h2>Why simultaneous? Sequential optimization gets stuck</h2>
+<p>
+  Everything above leads to one conclusion about organizations. Suppose each team optimizes “its” variable while the others stay frozen, and the teams iterate. Take the smallest possible example:
+  minimize $f=x_1^2+x_2^2$ subject to $x_1+x_2\ge2$. The optimum is $(1,1)$ with $f=2$. Starting from $(3,3)$, the first team optimizes $x_1$ and finds $0$; the second team then optimizes $x_2$ and finds $2$; and nobody can improve any further:
+  the sequential process stops at $(0,2)$ with $f=4$.
+</p>
+
+<div class="fig l-body-outset" id="fig-seq"></div>
+
+<p>
+  At the stopping point the constraint is active for both sub-problems, so neither can move alone without becoming infeasible, yet the objective still decreases <em>along</em> the constraint. Only a method that moves $x_1$ and $x_2$ together can follow the constraint down to $(1,1)$.
+  This is the mathematical reason why “each department optimizing its own component” is bound to produce suboptimal designs, and why MDO needs a framework that treats the shared variables and the couplings explicitly.
+</p>
+
+<h2>Summary and what comes next</h2>
+<table class="summary-table">
+  <tr><th>Concept</th><th>Key formula or idea</th></tr>
+  <tr><td>Quadratic form</td><td>$\nabla(\mathbf x^{\mathsf T}A\mathbf x)=(A+A^{\mathsf T})\mathbf x$; only the symmetric part counts</td></tr>
+  <tr><td>Local minimum</td><td>FONC $\nabla f=0$; SONC $Hf\succeq0$; SOSC $Hf\succ0$ (the Hessian is the shape of the bowl)</td></tr>
+  <tr><td>Adjoint</td><td>one linear solve per <em>function</em>, whatever the number of design variables</td></tr>
+  <tr><td>MDA</td><td>solve the coupled residuals by fixed point (Jacobi, Gauss–Seidel) or Newton</td></tr>
+  <tr><td>AiO / MDF</td><td>MDA nested in each optimizer iteration: simple, but costly for strong coupling</td></tr>
+  <tr><td>Sequential vs. simultaneous</td><td>alternating optimization stops on constraints: shared variables must move together</td></tr>
+</table>
+<p>
+  In <a href="../mdo-aerostructural/">Part 2</a>, we build a coupled lifting-line and wing-box model, solve the MDA with four methods, compute the coupled derivatives with the adjoint, and optimize the wing, including its span.
+  And we show the sequential-versus-simultaneous failure again, this time on a real wing.
+</p>
+
+</d-article>
+
+<d-appendix>
+  <h3>Companion material</h3>
+  <p>
+    Guided notebook (NumPy, SciPy, SymPy, Matplotlib; JAX optional):
+    <a href="assets/mdo_part1_theory.ipynb">mdo_part1_theory.ipynb</a>.
+    The lecture note this article is based on, <em>1MAE805: Recipes for engineering multidisciplinary design optimization</em>, comes with code at
+    <a href="https://github.com/jomorlier/mdocourse">jomorlier/mdocourse</a> and <a href="https://github.com/jomorlier/optimaldesign">jomorlier/optimaldesign</a>.
+    Figures marked “after J. T. Allison” are from his 2006 lecture material on system design optimization; the XDSM diagrams are generated with the tools of the MDO Lab.
+  </p>
+  <h3>Further reading</h3>
+  <ul>
+    <li>Engineering Design Optimization, Martins and Ning<d-cite key="martins2021"></d-cite> — <a href="https://mdobook.github.io">mdobook.github.io</a>.</li>
+    <li>Numerical Optimization<d-cite key="nocedal2006"></d-cite> and Algorithms for Optimization<d-cite key="kochenderfer2019"></d-cite>; online: <a href="https://indrag49.github.io/Numerical-Optimization">Numerical Optimization (Python)</a>, <a href="https://github.com/qzhu2017/Numerical-Optimization">in Julia</a>, <a href="https://github.com/danielrherber/engineering-optimization-examples/">engineering optimization examples</a>.</li>
+    <li>Linear algebra and its applications, Strang; <a href="https://github.com/weijie-chen/Linear-Algebra-With-Python/">Linear Algebra With Python</a>; Matrix Calculus for Machine Learning and Beyond, Bright, Edelman and Johnson.</li>
+    <li>Practical MDO with OpenMDAO: <a href="https://openmdao.github.io/PracticalMDO/intro.html">openmdao.github.io/PracticalMDO</a>; CasADi: <a href="https://web.casadi.org/docs/">web.casadi.org/docs</a>; solving optimization problems with JAX: <a href="https://github.com/mazy1998/Solving-Optimization-Problems-with-JAX">mazy1998</a>.</li>
+    <li>Topology optimization<d-cite key="bendsoe2003,sigmund2001"></d-cite>, and the <a href="../geometry-of-stiffness/">Geometry of Stiffness</a> / <a href="../quadratic-form-of-design/">Quadratic Form of Design</a> series on the quadratic forms behind it.</li>
+  </ul>
+  <d-footnote-list></d-footnote-list>
+  <d-citation-list></d-citation-list>
+</d-appendix>
+
+<d-bibliography>
+<script type="text/bibtex">
+@book{martins2021,
+  title     = {Engineering Design Optimization},
+  author    = {Martins, Joaquim R. R. A. and Ning, Andrew},
+  publisher = {Cambridge University Press},
+  year      = {2021},
+  doi       = {10.1017/9781108980647}
+}
+@article{martins2013,
+  title   = {Multidisciplinary Design Optimization: A Survey of Architectures},
+  author  = {Martins, Joaquim R. R. A. and Lambe, Andrew B.},
+  journal = {AIAA Journal},
+  volume  = {51},
+  number  = {9},
+  pages   = {2049--2075},
+  year    = {2013}
+}
+@article{gray2019,
+  title   = {OpenMDAO: an open-source framework for multidisciplinary design, analysis, and optimization},
+  author  = {Gray, Justin S. and Hwang, John T. and Martins, Joaquim R. R. A. and Moore, Kenneth T. and Naylor, Bret A.},
+  journal = {Structural and Multidisciplinary Optimization},
+  volume  = {59},
+  pages   = {1075--1104},
+  year    = {2019}
+}
+@article{sobieski1990,
+  title   = {Sensitivity of complex, internally coupled systems},
+  author  = {Sobieszczanski-Sobieski, Jaroslaw},
+  journal = {AIAA Journal},
+  volume  = {28},
+  number  = {1},
+  pages   = {153--160},
+  year    = {1990}
+}
+@book{nocedal2006,
+  title     = {Numerical Optimization},
+  author    = {Nocedal, Jorge and Wright, Stephen J.},
+  publisher = {Springer},
+  edition   = {2},
+  year      = {2006}
+}
+@book{kochenderfer2019,
+  title     = {Algorithms for Optimization},
+  author    = {Kochenderfer, Mykel J. and Wheeler, Tim A.},
+  publisher = {MIT Press},
+  year      = {2019}
+}
+@article{andersson2019,
+  title   = {CasADi: a software framework for nonlinear optimization and optimal control},
+  author  = {Andersson, Joel A. E. and Gillis, Joris and Horn, Greg and Rawlings, James B. and Diehl, Moritz},
+  journal = {Mathematical Programming Computation},
+  volume  = {11},
+  pages   = {1--36},
+  year    = {2019}
+}
+@book{bendsoe2003,
+  title     = {Topology Optimization: Theory, Methods, and Applications},
+  author    = {Bends{\o}e, Martin P. and Sigmund, Ole},
+  publisher = {Springer},
+  year      = {2003}
+}
+@article{sigmund2001,
+  title   = {A 99 line topology optimization code written in Matlab},
+  author  = {Sigmund, Ole},
+  journal = {Structural and Multidisciplinary Optimization},
+  volume  = {21},
+  pages   = {120--127},
+  year    = {2001}
+}
+</script>
+</d-bibliography>
+
+<script src="../mdo-common.js"></script>
+<script src="figures.js"></script>
+</body>
+</html>
