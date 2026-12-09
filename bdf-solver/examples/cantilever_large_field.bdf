@@ -1,0 +1,20 @@
+$ Cantilever, LARGE FIELD GRID* cards (16-character columns), tip force -100 N along Z
+$ v = <0 0 1> puts plane 1 in the global XZ plane: tip deflection = P L^3 / (3 E I1)
+SOL 101
+CEND
+SPC=1
+LOAD=2
+BEGIN BULK
+GRID*                  1                             0.0             0.0*G1
+*G1                  0.0
+GRID*                  2                           500.0             0.0*G2
+*G2                  0.0
+GRID*                  3                          1000.0             0.0*G3
+*G3                  0.0
+CBAR,1,1,1,2,0.,0.,1.
+CBAR,2,1,2,3,0.,0.,1.
+PBAR,1,1,100.,833.33,2083.33,1000.
+MAT1,1,210000.,,0.3
+SPC1,1,123456,1
+FORCE,2,3,0,1.,0.,0.,-100.
+ENDDATA

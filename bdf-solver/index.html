@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BDF bar solver — Nastran SOL 101 in your browser</title>
+<meta name="description" content="Read a simple Nastran bulk data file (CBAR, CROD), solve the linear static problem with Python in the browser, and post-process displacements, reactions and internal forces.">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/pyodide/v0.27.7/full/pyodide.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true">
+      <svg viewBox="0 0 32 32" width="26" height="26"><path d="M3 22h26" stroke="currentColor" stroke-width="3" fill="none"/><path d="M5 22l-3 6h6zM16 22l-3 6h6zM27 22l-3 6h6z" fill="currentColor"/><path d="M3 15c5-9 9 4 13 0s8-9 13 0" stroke="var(--accent)" stroke-width="2.2" fill="none"/></svg>
+    </span>
+    <div>
+      <h1>BDF bar solver</h1>
+      <p class="sub">Nastran SOL 101 for CBAR / CROD models, solved with Python in your browser</p>
+    </div>
+  </div>
+  <div class="top-right">
+    <span id="status" class="chip chip-wait">Loading Python…</span>
+    <button class="btn btn-ghost" id="btnHelp" type="button">Help</button>
+  </div>
+</header>
+
+<main class="layout">
+  <!-- ======================= INPUT ======================= -->
+  <section class="panel input-panel" aria-label="Input deck">
+    <div class="toolbar">
+      <label class="sr-only" for="exampleSel">Examples</label>
+      <select id="exampleSel" class="sel">
+        <option value="">Examples…</option>
+        <option value="be2_32elem.bdf">BE 2 — two-span beam, 32 CBAR</option>
+        <option value="be2_1elem_fixed.bdf">BE 2 — 1 element/span, fixed format, PBARL</option>
+        <option value="cantilever_large_field.bdf">Cantilever — large field GRID*</option>
+        <option value="truss_crod.bdf">Two-bar truss — CROD + AUTOSPC</option>
+        <option value="portal_hinge_subcases.bdf">Portal frame — hinge, GRAV, 2 subcases</option>
+        <option value="frame3d_torsion.bdf">3D L-frame — bending + torsion</option>
+      </select>
+      <label class="btn btn-ghost file-btn">Open .bdf
+        <input id="fileInput" type="file" accept=".bdf,.dat,.nas,.blk,.txt">
+      </label>
+      <button id="btnRun" class="btn btn-primary" type="button" disabled title="Ctrl + Enter">Run SOL 101 ▶</button>
+    </div>
+    <div class="editor-wrap" id="dropZone">
+      <textarea id="deck" spellcheck="false" autocomplete="off" aria-label="Bulk data deck"
+        placeholder="Paste a .bdf deck here, open a file, drop it on this box or pick an example."></textarea>
+    </div>
+    <div class="units">
+      <label>Force unit <input id="uF" value="N" size="4"></label>
+      <label>Length unit <input id="uL" value="mm" size="4"></label>
+      <span class="muted small" id="deckInfo"></span>
+    </div>
+    <div class="msgs" id="msgs" aria-live="polite"></div>
+  </section>
+
+  <!-- ======================= RESULTS ======================= -->
+  <section class="panel result-panel" aria-label="Results">
+    <div class="tabs-row">
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="model" role="tab">Model</button>
+        <button class="tab" data-tab="deformed" role="tab">Deformed</button>
+        <button class="tab" data-tab="diagrams" role="tab">Diagrams</button>
+        <button class="tab" data-tab="tables" role="tab">Tables</button>
+        <button class="tab" data-tab="report" role="tab">F06 report</button>
+      </nav>
+      <div class="sc-pick">
+        <label for="scSel">Subcase</label>
+        <select id="scSel" class="sel"></select>
+      </div>
+    </div>
+
+    <div class="summary" id="summary"></div>
+
+    <!-- Model -->
+    <div class="tabpane active" id="pane-model">
+      <div class="controls">
+        <label>View <select id="viewSel" class="sel sm">
+          <option value="auto">Auto</option><option value="XY">XY</option><option value="XZ">XZ</option>
+          <option value="YZ">YZ</option><option value="3D">3D</option></select></label>
+        <label><input type="checkbox" id="cGid" checked> Grid IDs</label>
+        <label><input type="checkbox" id="cEid"> Element IDs</label>
+        <label><input type="checkbox" id="cSpc" checked> SPCs</label>
+        <label><input type="checkbox" id="cLoad" checked> Loads</label>
+        <label><input type="checkbox" id="cAxes"> Element axes</label>
+      </div>
+      <div class="plot" id="plotModel"></div>
+    </div>
+
+    <!-- Deformed -->
+    <div class="tabpane" id="pane-deformed">
+      <div class="controls">
+        <label>View <select id="viewSel2" class="sel sm">
+          <option value="auto">Auto</option><option value="XY">XY</option><option value="XZ">XZ</option>
+          <option value="YZ">YZ</option><option value="3D">3D</option></select></label>
+        <label>Scale <input type="range" id="scale" min="-2" max="2" step="0.01" value="0"></label>
+        <span class="mono small" id="scaleVal"></span>
+        <button class="btn btn-ghost sm" id="btnAuto" type="button">Auto scale</button>
+        <label>Colour by <select id="colorBy" class="sel sm">
+          <option value="mag">|U|</option><option value="1">T1</option><option value="2">T2</option><option value="3">T3</option>
+        </select></label>
+        <label><input type="checkbox" id="cUndef" checked> Undeformed</label>
+      </div>
+      <div class="plot" id="plotDef"></div>
+    </div>
+
+    <!-- Diagrams -->
+    <div class="tabpane" id="pane-diagrams">
+      <div class="controls">
+        <label>Quantity <select id="qSel" class="sel sm">
+          <option value="M1">M1 — bending, plane 1</option>
+          <option value="M2">M2 — bending, plane 2</option>
+          <option value="V1">V1 = dM1/dx</option>
+          <option value="V2">V2 = dM2/dx</option>
+          <option value="N">N — axial</option>
+          <option value="T">T — torque</option>
+          <option value="smax">σ max</option>
+          <option value="smin">σ min</option>
+          <option value="u1">T1 displacement</option>
+          <option value="u2">T2 displacement</option>
+          <option value="u3">T3 displacement</option>
+        </select></label>
+        <label>Abscissa <select id="xSel" class="sel sm">
+          <option value="X">X</option><option value="Y">Y</option><option value="Z">Z</option>
+          <option value="S">Length along elements</option></select></label>
+        <label>Values <select id="posSel" class="sel sm">
+          <option value="exact">Exact inside elements</option>
+          <option value="ends">Element ends (linear)</option>
+          <option value="center">At center (Patran)</option></select></label>
+        <label>Elements <input id="eFilter" placeholder="all, e.g. 1-16" size="12"></label>
+        <label><input type="checkbox" id="cOnStruct"> Draw on structure</label>
+        <label><input type="checkbox" id="cFlip"> Flip sign</label>
+      </div>
+      <div class="plot" id="plotDiag"></div>
+      <p class="note small" id="diagNote"></p>
+    </div>
+
+    <!-- Tables -->
+    <div class="tabpane" id="pane-tables">
+      <div class="controls">
+        <label>Table <select id="tSel" class="sel sm">
+          <option value="disp">Displacements</option>
+          <option value="spcf">SPC forces (reactions)</option>
+          <option value="ef">Element forces</option>
+          <option value="eq">Equilibrium check</option>
+        </select></label>
+        <button class="btn btn-ghost sm" id="btnCsv" type="button">Download CSV</button>
+        <span class="muted small">Largest absolute value of each column is highlighted.</span>
+      </div>
+      <div class="table-wrap" id="tableWrap"></div>
+    </div>
+
+    <!-- Report -->
+    <div class="tabpane" id="pane-report">
+      <div class="controls">
+        <button class="btn btn-ghost sm" id="btnF06" type="button">Download report (.txt)</button>
+        <button class="btn btn-ghost sm" id="btnJson" type="button">Download all results (.json)</button>
+      </div>
+      <pre class="report" id="report"></pre>
+    </div>
+  </section>
+</main>
+
+<!-- ======================= HELP ======================= -->
+<dialog id="help">
+  <div class="help-body">
+    <button class="btn btn-ghost close" id="btnCloseHelp" type="button" aria-label="Close">✕</button>
+    <h2>What this tool does</h2>
+    <p>It reads a Nastran bulk data deck, assembles and solves the linear static problem (SOL 101) with a small
+    Python solver running <strong>in your browser</strong> (Pyodide + numpy), and shows the results. Nothing is uploaded:
+    the deck never leaves your computer.</p>
+    <p>The solver follows Nastran's steps: g-set assembly with 6 DOFs per grid, consistent loads, SPC partitioning
+    into s-set and f-set, AUTOSPC on DOFs without stiffness, solution with the EPSILON residual, then recovery of
+    displacements, SPC forces and element forces.</p>
+
+    <h3>Supported input</h3>
+    <ul>
+      <li><b>Formats:</b> free field (commas), small field (8 columns), large field (<code>GRID*</code>, 16 columns), continuation lines.</li>
+      <li><b>Case control:</b> <code>SPC =</code>, <code>LOAD =</code>, <code>SUBCASE</code>, <code>LABEL</code>, <code>TITLE</code>.</li>
+      <li><b>Geometry:</b> <code>GRID</code> (basic system only, PS field), <code>CBAR</code> (orientation vector or G0, pin flags PA/PB), <code>CROD</code>.</li>
+      <li><b>Properties:</b> <code>PBAR</code> (K1/K2 shear, stress points C…F), <code>PBARL</code> (BAR, ROD, TUBE), <code>PROD</code>, <code>MAT1</code>.</li>
+      <li><b>Constraints:</b> <code>SPC</code> (with enforced value), <code>SPC1</code> (THRU), <code>SPCADD</code>.</li>
+      <li><b>Loads:</b> <code>FORCE</code>, <code>MOMENT</code>, <code>PLOAD1</code> (FX FY FZ FXE FYE FZE, FR or LE, distributed or concentrated), <code>GRAV</code>, <code>LOAD</code>.</li>
+    </ul>
+    <p class="muted">Not supported (reported in the messages): coordinate systems, offsets, CBEAM, plates and solids, MPC/RBE.</p>
+
+    <h3>Sign conventions (element axes x, y, z)</h3>
+    <ul>
+      <li><b>N</b> axial force, tension positive. <b>T</b> torque about x.</li>
+      <li><b>M1 = E I1 v″</b> (bending in plane 1, x–y), <b>M2 = E I2 w″</b> (plane 2, x–z). For a beam along +X with y up, M1 &gt; 0 is sagging.</li>
+      <li><b>V1 = dM1/dx</b>, <b>V2 = dM2/dx</b>. Fibre stress σ = N/A − M1·y/I1 − M2·z/I2 at the PBAR stress points (or section corners for PBARL).</li>
+      <li>Nastran prints its own CBAR sign convention in the F06: compare magnitudes, and check a sign by hand if they differ.</li>
+    </ul>
+
+    <h3>Post-processing</h3>
+    <ul>
+      <li><b>Exact inside elements</b>: internal forces from the end forces plus the element loads; deflection by integrating M/EI from end A. With consistent loads the nodal values are exact, so these curves are the beam-theory solution.</li>
+      <li><b>Element ends</b>: straight lines between end values, as a plot of the FORCE table.</li>
+      <li><b>At center</b>: one value per element, as Patran's default <i>Position = At Center</i>; on a coarse mesh it can miss the maximum or even its sign.</li>
+    </ul>
+    <p class="muted small">Solver: <code>solver.py</code>, plain numpy, also runs in CPython: <code>python solver.py model.bdf</code>.</p>
+  </div>
+</dialog>
+
+<footer class="foot">
+  <span>Linear statics, small displacements, Euler–Bernoulli (Timoshenko if K1/K2 given). Teaching tool: check critical results with Nastran.</span>
+  <span id="pyver" class="muted"></span>
+</footer>
+</body>
+</html>
