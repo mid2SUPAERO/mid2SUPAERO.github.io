@@ -3,9 +3,12 @@
    and draws the results with Plotly. Everything runs locally: the deck is never uploaded. */
 "use strict";
 
-const APP_VERSION = "2.0.0";          // also used to bust browser caches after an update
+const APP_VERSION = "2.0.1";          // also used to bust browser caches after an update
 const PYODIDE_INDEX = "https://cdn.jsdelivr.net/pyodide/v0.27.7/full/";
-const PKG_FILES = ["__init__.py", "bdf.py", "coords.py", "elements.py", "model.py", "solve.py", "output.py"];
+// No file name may start with "_": Jekyll (GitHub Pages) does not publish such files.
+// pycofe/__init__.py is therefore written here instead of being downloaded.
+const PKG_FILES = ["api.py", "bdf.py", "coords.py", "elements.py", "model.py", "solve.py", "output.py"];
+const PKG_INIT = "from .api import *\nfrom .api import __version__, _total_mass\n";
 const DEFAULT_EXAMPLE = "poutre_2travees_32elem.bdf";
 const STORE_KEY = "bdf-solver-deck";
 
@@ -49,9 +52,10 @@ async function initPython() {
     S.py.FS.mkdirTree("/home/pyodide/pycofe");
     for (const f of PKG_FILES) {
       const r = await fetch(`pycofe/${f}?v=${APP_VERSION}`, { cache: "no-cache" });
-      if (!r.ok) throw new Error(`pycofe/${f}: HTTP ${r.status}`);
+      if (!r.ok) throw new Error(`pycofe/${f}: HTTP ${r.status} (is the pycofe folder published next to index.html?)`);
       S.py.FS.writeFile(`/home/pyodide/pycofe/${f}`, await r.text());
     }
+    S.py.FS.writeFile("/home/pyodide/pycofe/__init__.py", PKG_INIT);
     S.py.runPython("import sys\nif '/home/pyodide' not in sys.path: sys.path.insert(0, '/home/pyodide')\nimport importlib, pycofe\nimportlib.reload(pycofe)");
     S.runner = S.py.globals.get("pycofe").run_json;
     const pv = S.py.runPython("pycofe.__version__");

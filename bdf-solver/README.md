@@ -13,7 +13,7 @@ results of CoFE's verification suite to machine precision (see *Validation*).
 | Path | Role |
 |---|---|
 | `index.html`, `style.css`, `app.js` | the page: Pyodide loading, plots (Plotly), tables, downloads |
-| `pycofe/` | the solver package (pure Python + numpy), also usable in CPython |
+| `pycofe/` | the solver package (pure Python + numpy), also usable in CPython. The code is in `api.py` and the other modules: `__init__.py` only re-exports it, because Jekyll does not publish files starting with `_` (the page writes that line itself) |
 | `examples/*.bdf` | decks of the *Examples* menu: BE 1, BE 2, modes and buckling, Nastran reference cases |
 | `tests/` | pytest suite: Nastran reference results (from CoFE) and hand calculations |
 | `docs/implementation_notes.pdf` (+ `.tex`) | how pycofe works, sign conventions, validation table |

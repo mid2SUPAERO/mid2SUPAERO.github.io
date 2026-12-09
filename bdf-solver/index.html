@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BDF bar solver — Nastran SOL 101 / 103 / 105 in your browser</title>
 <meta name="description" content="Read a simple Nastran bulk data file (CBAR, CROD), solve the linear static problem with Python in the browser, and post-process displacements, reactions and internal forces.">
-<link rel="stylesheet" href="style.css?v=2.0.0">
+<link rel="stylesheet" href="style.css?v=2.0.1">
 <script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js" defer></script>
 <script src="https://cdn.jsdelivr.net/pyodide/v0.27.7/full/pyodide.js" defer></script>
-<script src="app.js?v=2.0.0" defer></script>
+<script src="app.js?v=2.0.1" defer></script>
 </head>
 <body>
 <header class="topbar">
@@ -261,7 +261,7 @@
       <li><a href="docs/implementation_notes.pdf" target="_blank" rel="noopener">Implementation notes (PDF)</a></li>
       <li><a href="docs/pycofe_pipeline.ipynb" download>pycofe notebook (.ipynb)</a>: the CoFE pipeline step by step, with the Nastran comparison.</li>
       <li><a href="docs/BE2_two_approaches.pdf" target="_blank" rel="noopener">BE 2 slides (PDF)</a> and <a href="docs/BE2_poutre_2travees_mini_nastran.ipynb" download>BE 2 notebook</a>.</li>
-      <li><a href="pycofe/__init__.py" target="_blank" rel="noopener">pycofe source</a>: also runs in CPython, <code>python -m pycofe model.bdf</code>.</li>
+      <li><a href="pycofe/api.py" target="_blank" rel="noopener">pycofe source</a>: also runs in CPython, <code>python -m pycofe model.bdf</code>.</li>
     </ul>
     <p class="muted small">If the page looks outdated after an update, reload it with Ctrl+Shift+R (Cmd+Shift+R on a Mac).</p>
   </div>
