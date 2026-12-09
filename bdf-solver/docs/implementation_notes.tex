@@ -6,329 +6,265 @@
 \usepackage{amsmath,amssymb,bm}
 \usepackage{booktabs,tabularx,array}
 \usepackage{xcolor}
-\usepackage{listings}
 \usepackage{tikz}
-\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+\usetikzlibrary{arrows.meta,positioning}
 \usepackage{siunitx}
 \usepackage[hidelinks]{hyperref}
 \usepackage{enumitem}
 \setlist{itemsep=2pt,topsep=3pt}
 \sisetup{group-separator={\,},group-minimum-digits=4}
-
 \definecolor{navy}{HTML}{1F3A5F}
-\definecolor{accent}{HTML}{C8102E}
-\definecolor{codebg}{HTML}{F5F6F8}
-\lstset{language=Python,basicstyle=\ttfamily\small,backgroundcolor=\color{codebg},
-  keywordstyle=\color{navy}\bfseries,commentstyle=\color{gray}\itshape,stringstyle=\color{accent!80!black},
-  frame=single,rulecolor=\color{gray!30},columns=fullflexible,keepspaces=true,showstringspaces=false,
-  xleftmargin=3pt,xrightmargin=3pt}
-\lstdefinestyle{bdf}{language={},basicstyle=\ttfamily\small,morecomment=[l]{\$},commentstyle=\color{gray}}
-
 \newcommand{\code}[1]{\texttt{#1}}
 \newcommand{\card}[1]{\texttt{\textbf{#1}}}
 
-\title{\textbf{BDF bar solver}\\[2pt]\large Implementation notes: a Nastran SOL 101 solver for bar models, in the browser}
+\title{\textbf{BDF bar solver --- pycofe}\\[2pt]\large Implementation notes: a Python re-implementation of CoFE for bar models, running in the browser}
 \author{Companion to the BE~1 and BE~2 finite element labs}
-\date{\small solver version 1.0}
+\date{\small pycofe 2.0}
 
 \begin{document}
+\sloppy
 \maketitle
 
 \begin{abstract}
-\noindent The BDF bar solver is a static web page. It reads a Nastran bulk data deck made of \card{CBAR} and \card{CROD}
-elements, solves the linear static problem with a Python solver running in the visitor's browser, and post-processes
-the results. This note describes how it works: how the deck is read, which element matrices are used, how loads and
-constraints enter the system, how results are recovered, and how they are checked. Every step follows the
-chain that Nastran's SOL~101 uses, so the code can be read alongside a Nastran F06 file.
+\noindent The BDF bar solver is a static web page that reads a Nastran bulk data deck and runs a linear static
+(SOL~101), normal modes (SOL~103) or buckling (SOL~105) analysis in the visitor's browser. Its solver,
+\emph{pycofe}, re-implements in Python the architecture of CoFE, the Complete Open Finite Element program by
+A.~Ricciardi (MATLAB, MIT license), for line elements: CROD, CBAR, CBEAM, RBE2 and point masses, in any
+combination of rectangular, cylindrical and spherical coordinate systems. This note describes the
+pipeline and the formulations, and documents the validation: pycofe reproduces the Nastran results shipped
+with CoFE's verification suite to machine precision.
 \end{abstract}
 
 \setcounter{tocdepth}{1}
 \tableofcontents
-\bigskip
 
 % =====================================================================
 \section{Architecture}
 
 \begin{center}
-\begin{tikzpicture}[node distance=6mm and 6mm,
-  box/.style={draw=navy,fill=navy!6,rounded corners=2pt,minimum height=11mm,align=center,font=\small,text width=2.75cm},
+\begin{tikzpicture}[node distance=5mm and 3.5mm,
+  box/.style={draw=navy,fill=navy!6,rounded corners=2pt,minimum height=10mm,align=center,font=\footnotesize,text width=2.15cm},
   ar/.style={-{Stealth[length=5pt]},thick,navy}]
-  \node[box] (deck) {\textbf{Deck}\\pasted, opened or example};
-  \node[box,right=of deck] (app) {\textbf{app.js}\\user interface};
-  \node[box,right=of app] (py) {\textbf{Pyodide + numpy}\\Python in WebAssembly};
-  \node[box,right=of py] (sol) {\textbf{solver.py}\\\code{run\_json(text)}};
-  \node[box,below=10mm of sol] (json) {\textbf{JSON results}\\model, subcases, fields, report};
-  \node[box,below=10mm of app] (plot) {\textbf{Plotly}\\model, deformed, diagrams, tables};
-  \draw[ar] (deck)--(app); \draw[ar] (app)--(py); \draw[ar] (py)--(sol);
-  \draw[ar] (sol)--(json); \draw[ar] (json)--(plot);
+  \node[box] (a) {\textbf{read\_deck}\\lines, INCLUDE};
+  \node[box,right=of a] (b) {\textbf{bulk\_cards}\\fields, formats};
+  \node[box,right=of b] (c) {\textbf{read\_cards}\\entries $\to$ objects};
+  \node[box,right=of c] (d) {\textbf{preprocess}\\CSYS, grids, elements};
+  \node[box,below=of d] (e) {\textbf{assemble}\\$K_{gg}$, $M_{gg}$, $G_m$};
+  \node[box,left=of e] (f) {\textbf{Partition}\\s-set, f-set};
+  \node[box,left=of f] (g) {\textbf{solve}\\statics, modes, buckling};
+  \node[box,left=of g] (h) {\textbf{output}\\F06 text, JSON};
+  \draw[ar] (a)--(b); \draw[ar] (b)--(c); \draw[ar] (c)--(d); \draw[ar] (d)--(e);
+  \draw[ar] (e)--(f); \draw[ar] (f)--(g); \draw[ar] (g)--(h);
 \end{tikzpicture}
 \end{center}
 
-The page is static, so GitHub Pages serves it unchanged. When the page opens it loads Pyodide (CPython compiled to
-WebAssembly) and numpy from a CDN, fetches \code{solver.py}, and executes it once. Each run calls
-\code{run\_json(deck)}, which returns one JSON string; JavaScript only draws. The deck never leaves the
-computer. The same \code{solver.py} runs in plain CPython: \code{python solver.py model.bdf} prints the report.
-
-\begin{center}\small
-\begin{tabular}{@{}ll@{}}
+\begin{center}\footnotesize
+\begin{tabular}{@{}lll@{}}
 \toprule
-File & Content\\\midrule
-\code{index.html}, \code{style.css} & page layout, help dialog\\
-\code{app.js} & Pyodide loading, plots, tables, downloads\\
-\code{solver.py} & parser, elements, assembly, constraints, solution, recovery, report (about 1100 lines)\\
-\code{examples/} & BE~1 and BE~2 decks, and extra cases\\
-\code{docs/} & this note, the BE~2 slides and notebook\\\bottomrule
+Stage & CoFE (MATLAB) & pycofe (Python)\\\midrule
+text, fields & \code{BdfLines}, \code{BdfFields} & \code{bdf.read\_deck}, \code{bdf.bulk\_cards}\\
+case control & \code{CaseControl}, \code{CaseEntry*} & \code{bdf.read\_case\_control}\\
+entries $\to$ model & \code{BulkEntry*} & \code{Model.read\_cards}\\
+coordinate systems & \code{Cordr}, \code{Cordc}, \code{Cords} & \code{coords}\\
+grids, elements & \code{Point}, \code{Node}, \code{Crod}, \code{Cbar}, \code{Cbeam} & \code{Model.preprocess}, \code{elements}\\
+DOF sets & \code{DofSet} & \code{Model} (m, n), \code{solve.Partition} (s, f)\\
+assembly, MPC & \code{Model.assemble}, \code{mpcPartition} & \code{Model.assemble}, \code{reduce\_mpc}\\
+solutions & \code{StaticsSolution}, \code{ModesSolution}, \code{BuckSolution} & \code{solve.statics}, \code{modes}, \code{buckling}\\
+output & F06, HDF5 & F06 text, JSON\\\bottomrule
 \end{tabular}
 \end{center}
+
+The package is pure Python with numpy only, so that it runs unchanged in Pyodide (CPython compiled to
+WebAssembly). The web page loads Pyodide and numpy from a CDN, copies the seven files of \code{pycofe/} into the
+browser's virtual file system, imports the package, and calls \code{pycofe.run\_json(deck)} at each run; JavaScript
+only draws. In CPython: \code{python -m pycofe model.bdf} prints the report; \code{pycofe.run(text)} returns a dictionary.
+
+Dense linear algebra is used throughout (\code{numpy.linalg}); it is fast for teaching models (a few thousand DOFs) and
+avoids loading scipy in the browser.
 
 % =====================================================================
 \section{Reading the deck}
 
-\subsection{Sections and formats}
-The text is split into Executive Control, Case Control (after \code{CEND}) and Bulk Data (after \code{BEGIN BULK}).
-A dollar sign starts a comment. If there is no \code{BEGIN BULK}, the whole text is read as Bulk Data. Each bulk line is
-classified by its first field:
+\paragraph{Sections.} Executive Control (up to \code{CEND}), Case Control (up to \code{BEGIN BULK}), Bulk Data (up to
+\code{ENDDATA}); a dollar sign starts a comment; \code{INCLUDE} is followed through a resolver (files next to the deck in
+CPython). A text without \code{BEGIN BULK} is read as Bulk Data.
 
-\begin{itemize}
-\item \textbf{free field}: the line contains a comma; fields are split on commas. A tenth field that is empty or starts with
-\code{+} is a continuation marker and is dropped;
-\item \textbf{small field}: name in columns 1--8, then eight 8-column fields (columns 9--72), continuation in 73--80;
-\item \textbf{large field}: the name ends with \code{*}; four 16-column fields per line, so two lines make one logical line;
-\item \textbf{continuation}: a line whose first field is blank or starts with \code{+} or \code{*}. Before its
-fields are appended, the parent card is padded to a full line (8 fields, or 4 for large field), which keeps positional
-fields such as the CBAR pin flags in the right place.
-\end{itemize}
-Tabs are expanded to 8 columns. The two decks of BE~1, in free field and in small field, give identical models.
+\paragraph{Fields.} A line containing a comma is free field. Otherwise the name occupies columns 1--8 and the data
+eight 8-column fields (small field), or four 16-column fields when the name ends with \code{*} (large field).
+A line whose first field is blank or starts with \code{+} or \code{*} continues the previous card; the previous card is
+first padded to a full line, so that positional fields stay in place. Reals accept the Nastran short exponent
+(\code{2.7-9}).
 
-\subsection{Numbers}
-Nastran reals may omit the \code{E}: \code{2.7-9} means $2.7\times10^{-9}$ and \code{7.+4} means $7\times10^4$.
-The parser first tries Python's \code{float}, then this short form with a regular expression. Integer fields accept
-\code{12} or \code{12.}. A blank field takes the Nastran default of that field.
+\paragraph{Case control.} \code{SUBCASE}, \code{SPC}, \code{LOAD}, \code{METHOD}, \code{STATSUB}, \code{ANALYSIS},
+\code{LABEL}, \code{SUBTITLE}, \code{TITLE}. Values before the first subcase apply to all. The analysis type comes from
+\code{ANALYSIS} or from the SOL number (101 STATICS, 103 MODES, 105: STATICS unless \code{STATSUB} is given).
 
-\subsection{Case control and subcases}
-\code{SPC =}, \code{LOAD =}, \code{LABEL}, \code{SUBTITLE}, \code{TITLE} and \code{SUBCASE} are read; output requests
-(\code{DISPLACEMENT(PRINT)}, \ldots) are accepted and ignored, since everything is computed. Values given before the first
-\code{SUBCASE} are defaults for all subcases, as in Nastran (the L-frame decks give \code{SPC = 10} once and one
-\code{LOAD} per subcase). Without case control, the only SPC set and the only load set of the deck are used.
-
-\subsection{Cards}
+\paragraph{Bulk cards.}
 \begin{center}\small
 \begin{tabularx}{\textwidth}{@{}lX@{}}
 \toprule
-Card & Fields used\\\midrule
-\card{GRID} & ID, X1 X2 X3, PS (permanent SPC). CP and CD must be 0 (basic system).\\
-\card{CBAR} & EID PID GA GB, orientation vector X1 X2 X3 \emph{or} grid G0, PA PB (pin flags). Offsets must be zero.\\
-\card{CROD} & EID PID G1 G2.\\
-\card{PBAR} & A, I1, I2, J, NSM; C1 \ldots{} F2 (stress points); K1, K2 (shear area factors). I12 is ignored with a warning.\\
-\card{PBARL} & BAR (DIM1 along $z_e$, DIM2 along $y_e$, so $I_1=\text{DIM1}\cdot\text{DIM2}^3/12$), ROD, TUBE.\\
-\card{PROD} & A, J, NSM.\\
-\card{MAT1} & E, G, $\nu$, $\rho$. A missing one of E, G, $\nu$ is completed with $G=E/2(1+\nu)$.\\
-\card{SPC}, \card{SPC1}, \card{SPCADD} & components and grids (with \code{THRU}); SPC enforced values.\\
-\card{FORCE}, \card{MOMENT} & grid, scale, direction (CID 0).\\
-\card{PLOAD1} & types FX FY FZ (basic axes) and FXE FYE FZE (element axes), scale FR or LE, linear or concentrated.\\
-\card{GRAV} & acceleration vector (CID 0), applied to $\rho A+\text{NSM}$.\\
-\card{LOAD} & $S\sum S_i\,L_i$ combinations, recursively.\\\bottomrule
+Geometry & \card{GRID} (CP, CD, PS), \card{GRDSET}, \card{CORD2R}, \card{CORD2C}, \card{CORD2S}\\
+Elements & \card{CROD}, \card{CBAR}, \card{CBEAM} (orientation vector in the CD frame of GA, or G0; pin flags PA, PB), \card{RBE2}, \card{CONM2}, \card{CMASS1}\\
+Properties & \card{PBAR} (C\ldots F points, K1, K2), \card{PBARL}, \card{PBEAML} (BAR, ROD, TUBE), \card{PBEAM} (constant section; K1, K2 default 1), \card{PROD}, \card{PMASS}, \card{MAT1}\\
+Constraints & \card{SPC}, \card{SPC1} (THRU), \card{SPCADD}, \card{SPCD}\\
+Loads & \card{FORCE}, \card{MOMENT} (CID), \card{PLOAD1} (FX FY FZ FXE FYE FZE; FR or LE), \card{GRAV}, \card{LOAD}\\
+Analysis & \card{EIGRL} (V1, V2, ND, NORM), \card{PARAM} COUPMASS, WTMASS, AUTOSPC\\\bottomrule
 \end{tabularx}
 \end{center}
-Every other card is counted and reported as ignored; an unsupported option (offset, coordinate system, PBARL type)
-is an error with the element or property ID.
+Other cards are counted and reported; unsupported options (bar offsets, CONM2 with CID $-1$) are errors that name the card.
+
+% =====================================================================
+\section{Coordinate systems and grids}
+
+A \card{CORD2x} is defined by points A, B, C given in its reference system RID: $\vec z$ along AB, $\vec y = \vec z \times
+\overrightarrow{AC}$, $\vec x = \vec y \times \vec z$. Systems are resolved in dependency order, any number of levels
+deep. Each system provides the location transforms (rectangular, cylindrical $(R,\theta,Z)$, spherical $(R,\theta,\varphi)$
+with $\theta$ from the $z$ axis) and $T_{c0}(x)$, the rotation from basic to its local axes at a point
+($\vec e_R, \vec e_\theta, \vec e_Z$ or $\vec e_R, \vec e_\theta, \vec e_\varphi$).
+
+For each grid: $x_0 =$ CP-system location in basic; $T_{g0} = T_{c0}^{\,CD}(x_0)$ is its displacement frame; the six
+g-set DOFs of the grid are in that frame. Grids are numbered in increasing ID order (6 DOFs each). Displacements,
+SPC forces, SPCs and \card{CMASS1} components are in the CD frame, as in Nastran; the page plots basic
+displacements $T_{g0}^T u_g$.
 
 % =====================================================================
 \section{Elements}
 
-\subsection{Local frame}
-For a CBAR from GA to GB with orientation vector $\vec v$ (or $\vec v = \vec{x}_{G0}-\vec{x}_{GA}$):
-\[
-\vec x_e=\frac{\vec x_B-\vec x_A}{L},\qquad
-\vec z_e=\frac{\vec x_e\times\vec v}{\|\vec x_e\times\vec v\|},\qquad
-\vec y_e=\vec z_e\times\vec x_e,\qquad
-R=\begin{bmatrix}\vec x_e^{\,T}\\\vec y_e^{\,T}\\\vec z_e^{\,T}\end{bmatrix},\quad T=\operatorname{diag}(R,R,R,R).
-\]
-Plane~1 is $(\vec x_e,\vec y_e)$ and uses $I_1$; plane~2 is $(\vec x_e,\vec z_e)$ and uses $I_2$. A vector $\vec v$ parallel
-to the axis is an error, as in Nastran. A CROD has no orientation; any frame with $\vec x_e$ along the bar is used.
+\paragraph{Frames.} For CBAR/CBEAM, $\vec x_e$ goes from GA to GB, $\vec z_e = \vec x_e \times \vec v / \|\cdot\|$,
+$\vec y_e = \vec z_e \times \vec x_e$; the orientation vector is given in the CD frame of GA (or by G0). CROD uses CoFE's
+frame ($\vec z_e$ from the basic $Z$ axis). The 12$\times$12 transformation is $R = \operatorname{diag}(T_{e0}T_{gA}^T,
+T_{e0}T_{gA}^T, T_{e0}T_{gB}^T, T_{e0}T_{gB}^T)$ and each element adds $R^T k_e R$ to $K_{gg}$.
 
-\subsection{Stiffness}
-Local DOFs per node are $(u,v,w,\theta_x,\theta_y,\theta_z)$. The $12\times12$ matrix is the sum of four uncoupled parts:
-axial $\frac{EA}{L}\left[\begin{smallmatrix}1&-1\\-1&1\end{smallmatrix}\right]$, torsion $\frac{GJ}{L}\left[\begin{smallmatrix}1&-1\\-1&1\end{smallmatrix}\right]$,
-and two bending blocks. For plane~1, on $(v_A,\theta_{zA},v_B,\theta_{zB})$:
+\paragraph{Stiffness.} CoFE's \code{getBeamElementMatrices}: axial $EA/L$, torsion $GJ/L$, bending in plane~1
+($v,\theta_z$, $I_1$) and plane~2 ($w,\theta_y$, $I_2$) with the shear parameter
 \[
-K_b=\frac{EI_1}{L^3(1+\phi_1)}
-\begin{bmatrix}
-12 & 6L & -12 & 6L\\
-6L & (4+\phi_1)L^2 & -6L & (2-\phi_1)L^2\\
--12 & -6L & 12 & -6L\\
-6L & (2-\phi_1)L^2 & -6L & (4+\phi_1)L^2
-\end{bmatrix},\qquad
-\phi_1=\frac{12EI_1}{K_1AG\,L^2}.
+\psi = \frac{12EI}{K A G L^2}\quad(K = 0 \Rightarrow \psi = 0),\qquad
+k_{vv} = \frac{12EI}{(1+\psi)L^3},\qquad k_{v\theta} = \frac{6EI}{(1+\psi)L^2},
 \]
-$K_1$ blank means infinite shear stiffness, $\phi_1=0$: the Euler--Bernoulli element. Plane~2 uses the same block with $I_2$,
-$K_2$, on $(w_A,\theta_{yA},w_B,\theta_{yB})$, with the signs of the rotation rows and columns changed because
-$\theta_y=-\,dw/dx$. A CROD keeps only the axial and torsion parts.
+\[
+k_{\theta\theta} = \frac{(4+\psi)EI}{(1+\psi)L},\qquad k_{\theta\theta'} = \frac{(2-\psi)EI}{(1+\psi)L}.
+\]
+PBAR K1, K2 blank means no shear flexibility; for PBEAM the default is 1.0, as in Nastran.
 
-\subsection{Pin flags}
-\code{PA}/\code{PB} release element DOFs (in the element frame). With $r$ the released DOFs and $k$ the others, the
-element is condensed before assembly:
-\[
-K^\ast_{kk}=K_{kk}-K_{kr}K_{rr}^{-1}K_{rk},\qquad f^\ast_k=f_k-K_{kr}K_{rr}^{-1}f_r ,
-\]
-and after the solution the released displacements are recovered as $u_r=K_{rr}^{-1}(f_r-K_{rk}u_k)$. The end force on a
-released DOF is then zero, which is how the hinge of the portal-frame example is checked.
+\paragraph{Mass.} Nastran's coupled beam mass (the $\frac{\rho A L}{420}$ matrix written with $a = L/2$ in CoFE),
+used with \code{PARAM,COUPMASS,1}; otherwise (default) its lumped form: half the translational mass at each end, no
+rotational inertia (CBEAM keeps a torsional inertia $\frac{I_1+I_2}{A}\,m$). CROD: Nastran's rod mass. \card{CMASS1}
+adds $m$ (or $m\left[\begin{smallmatrix}1&-1\\-1&1\end{smallmatrix}\right]$ between two DOFs); \card{CONM2} adds a rigid
+mass with offset $r$ and inertia $I$ ($M = T^T\,\mathrm{diag}(m\mathbf{1}, I)\,T$, $T = \left[\begin{smallmatrix}\mathbf{1} & -[r]_\times\\ 0 & \mathbf{1}\end{smallmatrix}\right]$,
+Nastran's signs on the products of inertia). \code{PARAM,WTMASS} scales the assembled mass.
+
+\paragraph{Pin flags.} Released DOFs $r$ are condensed out of the element: $K^* = K_{kk} - K_{kr}K_{rr}^{-1}K_{rk}$,
+and recovered after the solution.
+
+\paragraph{RBE2.} For a dependent grid M at offset $r$ (in M's frame) from the independent grid N:
+$u_M = T_{MN}u_N + (T_{MN}\theta_N)\times r$, $\theta_M = T_{MN}\theta_N$. The selected components form the m-set,
+$u_m = G_m u_n$, and the matrices are reduced as in CoFE's \code{mpcPartition}:
+$K_{nn} = K_{NN} + K_{NM}G_m + G_m^TK_{MN} + G_m^TK_{MM}G_m$, $p_n = p_N + G_m^Tp_M$.
 
 % =====================================================================
 \section{Loads}
-
-\subsection{Consistent loads}
-A \card{PLOAD1} becomes a load per unit length in the element frame: for \code{FY}, $\vec p = p\,R\,\vec e_Y$;
-for \code{FYE}, $\vec p=p\,\vec e_{y}$. With \code{FR} the positions are fractions of $L$. The equivalent nodal loads are
-\[
-f_{eq}=\int_{x_1}^{x_2}N^T(x)\,\vec p(x)\,dx,
-\]
-with linear functions for $u$ and the Hermite cubics for $(v,\theta_z)$ and $(w,\theta_y)$. A four-point Gauss rule on
-$[x_1,x_2]$ is exact for a linear load times a cubic. When $x_2$ is blank or equal to $x_1$, the load is a concentrated force
-and $N^T$ is evaluated at $x_1$. For a uniform load on a whole element this gives the vector of the PC,
-$\left(\frac{pL}{2},\frac{pL^2}{12},\frac{pL}{2},-\frac{pL^2}{12}\right)$.
-
-\card{GRAV} adds a uniform load $(\rho A+\text{NSM})\,\vec a$ to every element. \card{FORCE} and \card{MOMENT} add
-directly to the grid DOFs. A \card{LOAD} card scales and adds the sets it references.
-
-\subsection{Global vector}
-Each element contributes $T^TK^{(e)}T$ to $K_{gg}$ and $T^Tf^{(e)}_{eq}$ to $P_g$, with 6 DOFs per grid in
-increasing grid-ID order (the g-set).
+\begin{itemize}
+\item \card{FORCE}/\card{MOMENT}: direction in CID at the grid location, converted to the grid's CD frame.
+\item \card{PLOAD1}: consistent loads $f_{eq} = \int N^T p\,dx$ (Hermite cubics in bending, 4-point Gauss rule on the
+loaded segment, point loads at $x_1$ when $x_2$ is blank). PLOAD1 is not in CoFE; it is needed for the course decks.
+\item \card{GRAV}: $p = M\,a$ with the rigid-body acceleration field, as Nastran; with lumped mass the loads are nodal,
+with coupled mass they are the consistent distributed loads (also used for the fields inside the elements).
+\item \card{SPCD}: enforced values on DOFs of the SPC set, selected by the LOAD set ID; \card{LOAD} combines sets.
+\end{itemize}
 
 % =====================================================================
-\section{Constraints}
-
-\subsection{Sets}
-The constrained DOFs of a subcase are the union of the \code{PS} fields of the GRIDs and of all \card{SPC}/\card{SPC1}
-entries of the selected set, through \card{SPCADD}. The merge is done grid by grid, so in BE~2 the cards
-\code{SPC1,10,2,1,17,33}, \code{SPC1,10,1,1} and \code{SPC1,10,345,1,THRU,33} give 12345 at grid 1 and 2345 at grids 17
-and 33. Each constrained DOF stores its enforced value (zero for SPC1).
-
-\subsection{AUTOSPC}
-A DOF whose diagonal stiffness is below $10^{-10}$ times the largest diagonal of the same kind (translation or rotation) is
-added to the constrained set and listed in the messages. It catches what Nastran's AUTOSPC catches in these models:
-the rotations of grids connected only to CRODs, and grids connected to nothing. It does not remove mechanisms of a
-connected structure, because those DOFs have stiffness.
-
-\subsection{Partition and mechanism check}
-\[
-\begin{bmatrix}K_{ff}&K_{fs}\\K_{sf}&K_{ss}\end{bmatrix}
-\begin{Bmatrix}u_f\\u_s\end{Bmatrix}=
-\begin{Bmatrix}P_f\\P_s+q_s\end{Bmatrix}
-\quad\Longrightarrow\quad K_{ff}u_f=P_f-K_{fs}u_s .
-\]
-Before solving, $K_{ff}$ is scaled by its diagonal, $\tilde K=D^{-1/2}K_{ff}D^{-1/2}$, so that translations and rotations
-have comparable magnitudes. Eigenvalues of $\tilde K$ below $10^{-10}\lambda_{\max}$ are mechanisms (for models up to 3000
-free DOFs). For each one, the grids and components with the largest eigenvector components are reported. Removing
-\code{SPC1,10,1,1} from BE~2, for example, gives ``mechanism 1 moves grid 33 T1, grid 24 T1, \ldots'': the beam slides along $x$.
+\section{DOF sets and constraints}
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+g & all grid DOFs (CD frames)\\
+m & dependent DOFs of RBE2; n = g $-$ m\\
+s & SPC set of the subcase + GRID/GRDSET PS + AUTOSPC (DOFs with zero stiffness; \code{PARAM,AUTOSPC,NO} disables it)\\
+f & n $-$ s; a = f (no OMIT/ASET reduction)\\\bottomrule
+\end{tabularx}
+\end{center}
+A DOF both constrained and dependent is an error, as in Nastran. Before a static or buckling solution, $K_{ff}$ is
+scaled by its diagonal and its eigenvalues are checked: each zero eigenvalue is a mechanism, reported with the grids and
+components that move (for instance ``grid 33 T1, grid 24 T1, \ldots'' for a beam free to slide).
 
 % =====================================================================
-\section{Solution and recovery}
+\section{Solutions}
 
-\subsection{Solution, residual, reactions}
-$u_f$ is obtained with \code{numpy.linalg.solve} (dense LU). As in the F06,
-$\varepsilon=\dfrac{u_f^T r}{u_f^T P_f}$ with $r=P_f-K_{ff}u_f-K_{fs}u_s$ measures the accuracy of the solution.
-The forces of single-point constraint are $q_s=K_{sf}u_f+K_{ss}u_s-P_s$. The resultants (forces, and moments about the
-origin) of the applied loads and of $q_s$ are printed: their sum is the equilibrium check.
+\paragraph{Statics (SOL 101).} $K_{ff}u_f = p_f - K_{fs}u_s$ (dense LU); $\varepsilon = u_f^Tr/u_f^Tp_f$ as in the F06;
+$u_m = G_mu_n$; SPC forces $q_s = K_{sn}u_n - p_s$; resultants of the loads and reactions about the basic origin.
 
-\subsection{Element end forces and sign convention}
-In the element frame, $f^{(e)}=K^{(e)}T\,u^{(e)}-f^{(e)}_{eq}$. Subtracting $f_{eq}$ is what makes the end values exact
-for elements carrying a load. The internal forces use beam-theory signs:
+\paragraph{Normal modes (SOL 103).} As CoFE's \code{ModesSolution}, through the Cholesky factor $K_{ff} = LL^T$:
 \[
-N_A=-f_{u,A},\qquad T_A=-f_{\theta_x,A},\qquad V_{1A}=f_{v,A},\qquad V_{2A}=f_{w,A},
+L^{-1}M_{ff}L^{-T}\,y = \mu\,y,\qquad \lambda = 1/\mu,\qquad \phi = L^{-T}y .
+\]
+This form accepts a singular (lumped) mass. With rigid-body modes a small shift $K + \sigma M$ is used. EIGRL selects the
+roots (V1, V2 in Hz, ND); modes are normalized to unit generalized mass (NORM = MASS) or to a maximum of 1 (MAX).
+The table gives eigenvalue, radians, cycles, generalized mass and stiffness, as the F06.
+
+\paragraph{Buckling (SOL 105).} The differential stiffness is assembled from the axial forces $N$ of the static subcase
+\code{STATSUB}: rod $\frac{N}{L}$ on the transverse translations (CoFE \code{Crod.assembleKD}); beam, the consistent
+geometric stiffness $\frac{N}{30L}\left[\begin{smallmatrix}36 & 3L & -36 & 3L\\ & 4L^2 & -3L & -L^2\\ & & 36 & -3L\\ & & & 4L^2\end{smallmatrix}\right]$
+in each plane (not in CoFE). Then $(K + \lambda K_d)\phi = 0 \Rightarrow L^{-1}K_dL^{-T}y = -\frac{1}{\lambda}y$.
+Load factors are sorted by magnitude (negative ones included) and modes normalized to a maximum of 1, as Nastran.
+The error on the Euler load of a pinned column falls as $h^4$: 0.75\,\% with 2 elements, 0.003\,\% with 8.
+
+% =====================================================================
+\section{Recovery and sign conventions}
+
+Element end forces in the element frame: $f_e = k_e\,R\,u_g - f_{eq}$ (with the loads of the element for statics).
+The output uses \textbf{Nastran's conventions}, checked against the reference F06/HDF5:
+\[
+M_1 = EI_1\,v'',\quad M_2 = EI_2\,w'',\quad V_1 = -\frac{dM_1}{dx},\quad V_2 = -\frac{dM_2}{dx},\quad N > 0 \text{ in tension},
 \]
 \[
-M_{1A}=-f_{\theta_z,A},\qquad M_{1B}=f_{\theta_z,B},\qquad
-M_{2A}=f_{\theta_y,A},\qquad M_{2B}=-f_{\theta_y,B},
+\sigma(y,z) = \frac{N}{A} - \frac{M_1\,y}{I_1} - \frac{M_2\,z}{I_2},
 \]
-so that $M_1=EI_1v''$, $M_2=EI_2w''$, $V=dM/dx$ and $N>0$ in tension. For a beam along $+X$ with $y$ up, $M_1>0$ is
-sagging. Nastran prints its own CBAR convention: magnitudes agree, and the BE~2 moment diagram of the slides has the same
-signs as this one.
+the bending part at C, D, E, F giving SA1--SA4, and SA-MAX, SA-MIN including the axial stress.
+For the Nastran cantilever of the reference (tip force $10^8\,(0.25, 0.5, -1)$) this gives at end A $M_1 = 2.5\times10^8$,
+$M_2 = -5\times10^8$, $V_1 = 5\times10^7$, $V_2 = -10^8$ and SA1 $= 1.9\times10^5$, exactly the F06 values.
 
-\subsection{Fields inside elements}
-From the end values and the element loads, the internal forces are exact at every $x$:
-\[
-N(x)=N_A-\int_0^x p_x\,dt,\qquad V_1(x)=V_{1A}+\int_0^x p_y\,dt,\qquad M_1(x)=M_{1A}+V_{1A}\,x+\int_0^x(x-t)\,p_y(t)\,dt ,
-\]
-and the same for plane~2 with $p_z$. Concentrated loads add a step to $V$ and a kink to $M$.
-The rotation and deflection come from integrating $EI\theta'=M$ and $v'=\theta-V/(K_1AG)$ from end~A. The trapezoid
-rule is used with its end correction, since the derivatives of the integrands are known ($M'=V$, $\theta'=M/EI$):
-\[
-\theta_{i+1}=\theta_i+\frac{h}{2}\frac{M_i+M_{i+1}}{EI}-\frac{h^2}{12}\frac{V_{i+1}-V_i}{EI},
-\]
-which is exact for cubic integrands. A linear correction then makes $v$ and $\theta$ match the nodal values at end~B
-(it only removes round-off). Each element is sampled at 41 points, plus the points where $V_1$, $V_2$, $\theta_z$ or $\theta_y$
-vanish, found on a 240-interval grid. The maxima of $M$ and of the deflection are therefore sampled exactly: for BE~2 with
-\emph{one} element per span, the page shows $M_{\max}=957\,031.25$ N·mm at $x=437.5$ mm and
-$v_{\max}=1.815587$ mm at $x=472.44$ mm.
-
-The three diagram modes of the page come from these data: \emph{exact} (the fields), \emph{element ends} (straight lines
-between end values, i.e. the FORCE table), \emph{at center} (mean of the two end values, as Patran's
-\emph{Position = At Center}).
-
-\subsection{Stresses}
-At a stress point $(y,z)$ of the section, $\sigma=N/A-M_1y/I_1-M_2z/I_2$. The points are C, D, E, F of the PBAR, the four
-corners of a PBARL BAR, or the outer radius of a ROD or TUBE ($\sigma=N/A\pm r\sqrt{M_1^2+M_2^2}/I$). As in Nastran,
-a PBAR without stress points gives the axial stress $N/A$ only; the page says so in its messages. The stress table gives
-the axial stress and SA-MAX, SA-MIN, SB-MAX, SB-MIN at the two ends.
-
-\subsection{Strain energy}
-Two values are reported. $\frac12u^TKu$ uses the nodal displacements only. The exact value
-\[
-U=\frac12\int_0^L\left(\frac{N^2}{EA}+\frac{T^2}{GJ}+\frac{M_1^2}{EI_1}+\frac{M_2^2}{EI_2}+\frac{V_1^2}{K_1AG}+\frac{V_2^2}{K_2AG}\right)dx
-\]
-is integrated with a six-point Gauss rule, split at load discontinuities, which is exact for these polynomials.
-With loads inside elements the two differ on coarse meshes even though the nodal displacements are exact:
-the energy of the clamped--clamped part of each loaded element is not seen by $u^TKu$. This is a good classroom
-illustration (table below).
+\paragraph{Fields inside the elements.} Internal forces at any $x$ from the end-A values and the element loads
+($M_1(x) = M_{1A} - V_{1A}x + \int_0^x (x-t)\,p_y\,dt$, \ldots), rotations and deflections by integrating $M/EI$ with
+the end-corrected trapezoid rule (exact for cubic integrands, Timoshenko slope included), sampled at 41 points plus the
+points where the shear or the slope vanish, so that the extremes are exact. The exact strain energy
+$\frac12\int(N^2/EA + T^2/GJ + M^2/EI + V^2/KAG)\,dx$ is integrated by Gauss points; it equals Nastran's element strain
+energy when the elements carry no distributed load.
 
 % =====================================================================
 \section{Validation}
-All decks are in \code{examples/}. Analytic values from the PCs or from beam theory.
+
+The test suite (\code{tests/}, 30 tests, \code{python -m pytest}) compares pycofe with the Nastran results of CoFE's
+verification runs, read from Nastran's HDF5 output, and with hand calculations.
 
 \begin{center}\footnotesize
-\begin{tabularx}{\textwidth}{@{}>{\raggedright}p{3.4cm}>{\raggedright}p{2.6cm}>{\raggedright}X>{\raggedright\arraybackslash}p{3.6cm}@{}}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright}p{3.3cm}>{\raggedright}X>{\raggedright\arraybackslash}p{4.3cm}@{}}
 \toprule
-Deck & Quantity & Expected & Solver\\\midrule
-BE~1 truss (free and small field) & $v_4$ & $-0.65983$ mm & $-0.65983$\\
- & $N_1,N_2,N_3$ & $-2000,\ -8000,\ -2000$ N & same\\
- & $\sigma$ & $-20,\ -80,\ -20$ MPa & same\\
-BE~1 variant $A_2=2A$ & $v_4$; $N_1, N_2$ & $-0.36657$ mm; $-1111.1$, $-8888.9$ N & same\\\midrule
-BE~2, 1, 4 and 16 elem./span & $\theta_1,\theta_2,\theta_3$ & $\frac{qL^3}{96EI}(-3,2,-1)$ & exact for all meshes\\
- & $R_1,R_2,R_3$ & $4375,\ 6250,\ -625$ N & exact\\
- & $M_{\max}$ (exact curve) & $957\,031.25$ N·mm at 437.5 mm & all meshes\\
- & $v_{\max}$ & $1.815587$ mm at 472.44 mm & all meshes\\
- & $\frac12u^TKu$ & — & 4305.83 / 5678.31 / 5683.68\\
- & $U$ exact & $\frac12\int M^2/EI = 5683.697$ N·mm & 5683.697, all meshes\\\midrule
-L-frame, 2 and 9 elements & grid 2, case 1 & mesh independent & $u_x=0.13375$ mm in both\\
- & grid 2, case 2 & mesh independent & $\theta_z=-7.5320\times10^{-3}$ in both\\
- & $U$, case 2 & — & $\frac12u^TKu$: 1430.3 / 4254.7; exact 4255.37 in both\\\midrule
-Cantilever (\code{GRID*}) & tip deflection & $PL^3/3EI = 190.477$ mm & 190.477\\
-Two-bar truss (CROD) & bar force, deflection & 707.1 N, 0.03536 mm & same, 9 DOFs by AUTOSPC\\
-3D L-frame (PBARL TUBE) & tip deflection & $\frac{P(a^3+b^3)}{3EI}+\frac{Pb^2a}{GJ}=7.49957$ mm & 7.49957\\
-Portal frame (pin flag, GRAV) & hinge moment; $\sum R_y$ & 0; weight 3850.4 N & 0; 3850.4\\\bottomrule
+Case & Quantities compared & Max.\ normalized difference\\\midrule
+Ten-bar truss (CROD, CMASS1, coupled mass) & statics: displacements, SPC forces, rod forces and stresses, strain energy (2 subcases) & $3\times10^{-15}$\\
+ & modes: 8 eigenvalues, generalized mass, mode shapes & $10^{-15}$ / $8\times10^{-14}$\\
+ & buckling: 2 subcases $\times$ 8 load factors, generalized stiffness, shapes & $3\times10^{-14}$\\
+72-bar space truss (CROD) & statics (2 subcases), 10 modes & $5\times10^{-15}$ / $9\times10^{-15}$\\
+CBAR cantilever (PBAR, stress points) & element $k$ and $m$ vs punched matrices; forces, SA1--SB4, SA-MAX/MIN; 10 modes & $10^{-10}$ (stored precision); $6\times10^{-14}$; $2\times10^{-12}$\\
+CBEAM cantilever (PBEAM) & forces at both ends, displacements; 10 modes & $10^{-14}$; $10^{-13}$\\
+Truss with 100 random CORD2R/C/S as CP and CD & locations of a grid in 10 systems; displacements in each CD frame and in basic (NX Nastran) & $10^{-7}$ (listing precision)\\\midrule
+BE~1, BE~2 decks & truss forces; $\theta_i = \frac{qL^3}{96EI}(-3,2,-1)$, reactions, $M_{\max}$, $v_{\max}$, exact energy & $10^{-9}$\\
+Euler column, cantilever & $P_{cr} = \pi^2EI/L^2$ ($\times\frac14$); $f_n$ from $\beta_nL = 1.875, 4.694, 7.855$ & $2\times10^{-4}$; $10^{-4}$\\
+RBE2, SPCD, pin flag, GRAV, CD cylindrical & rigid follow-up, enforced value, hinge moment, total weight, radial output & exact\\\bottomrule
 \end{tabularx}
 \end{center}
-In every case $|\varepsilon|<10^{-12}$ and the equilibrium residual is below $10^{-8}$ of the applied load.
 
 % =====================================================================
-\section{Limits and possible extensions}
+\section{Limits}
 \begin{itemize}
-\item Linear statics, small displacements, dense solver: fine up to a few thousand DOFs in a browser.
-\item Not supported: coordinate systems (CP/CD/CID), bar offsets, CBEAM (warping, tapered sections), PBAR I12,
-plates and solids, MPC and RBE, INCLUDE. Each is reported, never silently ignored.
-\item Natural extensions for teaching: SOL 103 (consistent mass matrix and \code{numpy.linalg.eigh}), SOL 105 (geometric
-stiffness), thermal loads (\card{TEMP} and $\alpha$ in \card{MAT1}), which would also show the axial force
-produced by over-constrained supports.
+\item Line elements only: no CQUAD4/CTRIA3 (present in CoFE), no RBE3 or general MPC, no superelements or Guyan reduction.
+\item Bar offsets, tapered PBEAM sections, PBAR I12, CONM2 with CID $-1$ are not supported (reported).
+\item Dense solvers: suitable up to a few thousand DOFs in a browser.
+\item For buckling, the differential stiffness of a beam uses the axial force only (no torsion or bending coupling).
 \end{itemize}
 
-\appendix
-\section{Output structure}
-\code{run\_json} returns \code{\{ok, messages, model, subcases, report, title\}}. \code{model} holds grids, elements
-(with their frames and properties), the detected plane and counts. Each subcase holds \code{disp}, \code{spcf},
-\code{eforces} (end values, stresses, energy), \code{fields} (per element: positions, displacements, rotations,
-$N, T, M_1, M_2, V_1, V_2$, stresses), \code{spc\_by\_grid}, \code{loads} (for drawing), \code{applied} and
-\code{reactions} resultants, $\varepsilon$, energies, AUTOSPC and mechanisms. The page offers the whole object
-as a JSON download, which is convenient for grading scripts.
+\section*{Credits and license}
+pycofe follows the design and the element formulations of CoFE, Copyright \textcopyright{} 2013--2022 Anthony Ricciardi,
+released under the MIT license (\url{https://github.com/vtpasquale/NASTRAN_CoFE}). The reference decks and Nastran results
+in \code{tests/reference} come from CoFE's verification suite. pycofe is distributed under the same MIT license.
 
 \end{document}

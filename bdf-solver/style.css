@@ -124,3 +124,14 @@ dialog::backdrop { background: rgba(20, 28, 40, 0.45); }
 
 .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem; padding: 0 1rem 1rem;
   font-size: 0.78rem; color: var(--muted); }
+
+/* v2 additions */
+.stale-bar { margin: 0.5rem 0 0; padding: 0.45rem 0.6rem; border-radius: 6px; background: #fff4e0; color: #7a4d00;
+  font-size: 0.85rem; display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; border: 1px solid #f1d39b; }
+.stale-bar[hidden] { display: none; }
+body.stale .result-panel { box-shadow: inset 0 0 0 2px #f1d39b; }
+body.stale .summary { opacity: 0.55; }
+#modePick[hidden], #animWrap[hidden] { display: none; }
+#modePick { display: inline-flex; align-items: center; gap: 0.35rem; }
+table.res tr.sel td { background: #e8f0fb; }
+.foot a, .help-body a { color: var(--blue); }

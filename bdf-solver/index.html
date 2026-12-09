@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BDF bar solver — Nastran SOL 101 in your browser</title>
+<title>BDF bar solver — Nastran SOL 101 / 103 / 105 in your browser</title>
 <meta name="description" content="Read a simple Nastran bulk data file (CBAR, CROD), solve the linear static problem with Python in the browser, and post-process displacements, reactions and internal forces.">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2.0.0">
 <script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js" defer></script>
 <script src="https://cdn.jsdelivr.net/pyodide/v0.27.7/full/pyodide.js" defer></script>
-<script src="app.js" defer></script>
+<script src="app.js?v=2.0.0" defer></script>
 </head>
 <body>
 <header class="topbar">
@@ -18,7 +18,7 @@
     </span>
     <div>
       <h1>BDF bar solver</h1>
-      <p class="sub">Nastran SOL 101 for CBAR / CROD models, solved with Python in your browser</p>
+      <p class="sub">Nastran SOL 101 / 103 / 105 for bar models, solved with Python (pycofe) in your browser</p>
     </div>
   </div>
   <div class="top-right">
@@ -48,7 +48,21 @@
           <option value="portique_L_2elem.bdf">2 elements</option>
           <option value="portique_L_raffine.bdf">9 elements</option>
         </optgroup>
-        <optgroup label="More">
+        <optgroup label="Modes and buckling">
+          <option value="be2_beam_modes.bdf">BE 2 beam — natural modes (SOL 103)</option>
+          <option value="euler_column_buckling.bdf">Euler column — buckling (SOL 105)</option>
+          <option value="cantilever_tip_mass_rbe2.bdf">Cantilever + offset mass — RBE2, CONM2</option>
+        </optgroup>
+        <optgroup label="Nastran reference cases (CoFE)">
+          <option value="ten_bar_truss_buckling.bdf">Ten-bar truss — statics + buckling</option>
+          <option value="ten_bar_truss_modes.bdf">Ten-bar truss — modes, CMASS1</option>
+          <option value="svanberg_cbeam_static.bdf">Cantilever — CBEAM / PBEAM</option>
+          <option value="svanberg_cbar_modes.bdf">Cantilever — CBAR modes</option>
+          <option value="truss_72_bar_modes.bdf">72-bar space truss — modes</option>
+          <option value="truss_random_coordinate_systems.bdf">Truss with 100 random CORD2R/C/S</option>
+        </optgroup>
+        
+<optgroup label="More">
           <option value="be2_1elem_fixed.bdf">Beam in fixed format with PBARL</option>
           <option value="cantilever_large_field.bdf">Cantilever — large field GRID*</option>
           <option value="truss_crod.bdf">Two-bar truss — AUTOSPC</option>
@@ -59,13 +73,18 @@
       <label class="btn btn-ghost file-btn">Open .bdf
         <input id="fileInput" type="file" accept=".bdf,.dat,.nas,.blk,.txt">
       </label>
-      <button id="btnRun" class="btn btn-primary" type="button" disabled title="Ctrl + Enter">Run SOL 101 ▶</button>
+      <button id="btnRun" class="btn btn-primary" type="button" disabled title="Ctrl + Enter">Run ▶</button>
     </div>
     <div class="editor-wrap" id="dropZone">
       <textarea id="deck" spellcheck="false" autocomplete="off" aria-label="Bulk data deck"
         placeholder="Paste a .bdf deck here, open a file, drop it on this box or pick an example."></textarea>
     </div>
+    <div class="stale-bar" id="staleBar" hidden>
+      The deck has changed since the last run: the results shown are out of date.
+      <button class="btn btn-primary sm" id="btnRunStale" type="button">Run now</button>
+    </div>
     <div class="units">
+      <label title="Re-run automatically a moment after each edit"><input type="checkbox" id="cAuto"> Auto-run</label>
       <label>Force unit <input id="uF" value="N" size="4"></label>
       <label>Length unit <input id="uL" value="mm" size="4"></label>
       <span class="muted small" id="deckInfo"></span>
@@ -84,8 +103,10 @@
         <button class="tab" data-tab="report" role="tab">F06 report</button>
       </nav>
       <div class="sc-pick">
+        <span class="muted small" id="runStamp"></span>
         <label for="scSel">Subcase</label>
         <select id="scSel" class="sel"></select>
+        <span id="modePick" hidden><label for="modeSel">Mode</label> <select id="modeSel" class="sel"></select></span>
       </div>
     </div>
 
@@ -115,6 +136,7 @@
         <label>Scale <input type="range" id="scale" min="-2" max="2" step="0.01" value="0"></label>
         <span class="mono small" id="scaleVal"></span>
         <button class="btn btn-ghost sm" id="btnAuto" type="button">Auto scale</button>
+        <span id="animWrap" hidden><button class="btn btn-primary sm" id="btnAnim" type="button">Animate</button></span>
         <label>Colour by <select id="colorBy" class="sel sm">
           <option value="mag">|U|</option><option value="1">T1</option><option value="2">T2</option><option value="3">T3</option>
           <option value="4">R1</option><option value="5">R2</option><option value="6">R3</option>
@@ -167,10 +189,12 @@
           <option value="spcf">SPC forces (reactions)</option>
           <option value="ef">Element forces</option>
           <option value="stress">Stresses</option>
+          <option value="energy">Strain energy</option>
+          <option value="eig">Eigenvalues</option>
           <option value="eq">Equilibrium check</option>
         </select></label>
         <button class="btn btn-ghost sm" id="btnCsv" type="button">Download CSV</button>
-        <span class="muted small">Largest absolute value of each column is highlighted.</span>
+        <span class="muted small" id="tableNote"></span>
       </div>
       <div class="table-wrap" id="tableWrap"></div>
     </div>
@@ -191,57 +215,63 @@
   <div class="help-body">
     <button class="btn btn-ghost close" id="btnCloseHelp" type="button" aria-label="Close">✕</button>
     <h2>What this tool does</h2>
-    <p>It reads a Nastran bulk data deck, assembles and solves the linear static problem (SOL 101) with a small
-    Python solver running <strong>in your browser</strong> (Pyodide + numpy), and shows the results. Nothing is uploaded:
-    the deck never leaves your computer.</p>
-    <p>The solver follows Nastran's steps: g-set assembly with 6 DOFs per grid, consistent loads, SPC partitioning
-    into s-set and f-set, AUTOSPC on DOFs without stiffness, solution with the EPSILON residual, then recovery of
-    displacements, SPC forces and element forces.</p>
+    <p>It reads a Nastran bulk data deck and runs a linear static (SOL 101), normal modes (SOL 103) or buckling (SOL 105)
+    analysis with <b>pycofe</b>, a small Python solver running <strong>in your browser</strong> (Pyodide + numpy).
+    Nothing is uploaded: the deck never leaves your computer.</p>
+    <p>pycofe follows the architecture of <a href="https://github.com/vtpasquale/NASTRAN_CoFE" target="_blank" rel="noopener">CoFE</a>
+    (Complete Open Finite Element, A. Ricciardi, MIT license): deck → fields → entries → model → DOF sets (g, m, n, s, f, a)
+    → assembly → solution → recovery. It reproduces Nastran's results for CoFE's verification cases
+    (ten-bar truss, 72-bar truss, CBAR and CBEAM cantilevers: statics, modes and buckling) to machine precision.</p>
 
     <h3>Supported input</h3>
     <ul>
-      <li><b>Formats:</b> free field (commas), small field (8 columns), large field (<code>GRID*</code>, 16 columns), continuation lines.</li>
-      <li><b>Case control:</b> <code>SPC =</code>, <code>LOAD =</code>, <code>SUBCASE</code>, <code>LABEL</code>, <code>TITLE</code>.</li>
-      <li><b>Geometry:</b> <code>GRID</code> (basic system only, PS field), <code>CBAR</code> (orientation vector or G0, pin flags PA/PB), <code>CROD</code>.</li>
-      <li><b>Properties:</b> <code>PBAR</code> (K1/K2 shear, stress points C…F), <code>PBARL</code> (BAR, ROD, TUBE), <code>PROD</code>, <code>MAT1</code>.</li>
-      <li><b>Constraints:</b> <code>SPC</code> (with enforced value), <code>SPC1</code> (THRU), <code>SPCADD</code>.</li>
-      <li><b>Loads:</b> <code>FORCE</code>, <code>MOMENT</code>, <code>PLOAD1</code> (FX FY FZ FXE FYE FZE, FR or LE, distributed or concentrated), <code>GRAV</code>, <code>LOAD</code>.</li>
+      <li><b>Formats:</b> free field, small field (8 columns), large field (16 columns), continuations; INCLUDE in the Python package.</li>
+      <li><b>Case control:</b> <code>SUBCASE</code>, <code>SPC</code>, <code>LOAD</code>, <code>METHOD</code>, <code>STATSUB</code>, <code>ANALYSIS</code>, <code>LABEL</code>, <code>TITLE</code>.</li>
+      <li><b>Geometry:</b> <code>GRID</code> (CP, CD, PS), <code>GRDSET</code>, <code>CORD2R</code>, <code>CORD2C</code>, <code>CORD2S</code>.</li>
+      <li><b>Elements:</b> <code>CROD</code>, <code>CBAR</code>, <code>CBEAM</code> (orientation vector or G0, pin flags), <code>RBE2</code>, <code>CONM2</code>, <code>CMASS1</code>.</li>
+      <li><b>Properties:</b> <code>PBAR</code>, <code>PBARL</code> and <code>PBEAML</code> (BAR, ROD, TUBE), <code>PBEAM</code> (constant section), <code>PROD</code>, <code>PMASS</code>, <code>MAT1</code>.</li>
+      <li><b>Constraints and loads:</b> <code>SPC</code>, <code>SPC1</code>, <code>SPCADD</code>, <code>SPCD</code>, <code>FORCE</code>, <code>MOMENT</code>, <code>PLOAD1</code>, <code>GRAV</code>, <code>LOAD</code>.</li>
+      <li><b>Analysis data:</b> <code>EIGRL</code> (V1, V2, ND, NORM); <code>PARAM</code> COUPMASS, WTMASS, AUTOSPC.</li>
     </ul>
-    <p class="muted">Not supported (reported in the messages): coordinate systems, offsets, CBEAM, plates and solids, MPC/RBE.</p>
+    <p class="muted">Not supported (reported in the messages): plates and solids, RBE3/MPC, bar offsets, tapered PBEAM, superelements.</p>
 
-    <h3>Sign conventions (element axes x, y, z)</h3>
+    <h3>Sign conventions (Nastran, element axes x, y, z)</h3>
     <ul>
-      <li><b>N</b> axial force, tension positive. <b>T</b> torque about x.</li>
-      <li><b>M1 = E I1 v″</b> (bending in plane 1, x–y), <b>M2 = E I2 w″</b> (plane 2, x–z). For a beam along +X with y up, M1 &gt; 0 is sagging.</li>
-      <li><b>V1 = dM1/dx</b>, <b>V2 = dM2/dx</b>. Fibre stress σ = N/A − M1·y/I1 − M2·z/I2 at the PBAR stress points (or section corners for PBARL).</li>
-      <li>Nastran prints its own CBAR sign convention in the F06: compare magnitudes, and check a sign by hand if they differ.</li>
+      <li><b>M1 = E I1 v″</b> (plane 1, x–y), <b>M2 = E I2 w″</b> (plane 2, x–z); <b>V1 = −dM1/dx</b>, <b>V2 = −dM2/dx</b>; <b>N</b> &gt; 0 in tension.</li>
+      <li>Bar stress at point (y, z) = N/A − M1·y/I1 − M2·z/I2: SA1–SA4 at the C, D, E, F points, as in the F06.</li>
+      <li>Displacements and SPC forces are given in the displacement frame (CD) of each grid, as in the F06; plots use the basic frame.</li>
+    </ul>
+
+    <h3>Modes and buckling</h3>
+    <ul>
+      <li>Mass: lumped by default, as Nastran; <code>PARAM,COUPMASS,1</code> for the consistent (coupled) mass. Modes are normalized to unit generalized mass.</li>
+      <li>Buckling: (K + λ K<sub>d</sub>) φ = 0 with K<sub>d</sub> from the axial forces of the static subcase <code>STATSUB</code>; load factors sorted by magnitude, modes normalized to max = 1, as Nastran.</li>
+      <li>Pick a subcase and a mode at the top right; <b>Animate</b> in the Deformed tab.</li>
     </ul>
 
     <h3>Post-processing</h3>
     <ul>
-      <li><b>Exact inside elements</b>: internal forces from the end forces plus the element loads; deflection by integrating M/EI from end A. With consistent loads the nodal values are exact, so these curves are the beam-theory solution.</li>
-      <li><b>Element ends</b>: straight lines between end values, as a plot of the FORCE table.</li>
-      <li><b>At center</b>: one value per element, as Patran's default <i>Position = At Center</i>; on a coarse mesh it can miss the maximum or even its sign.</li>
+      <li><b>Exact inside elements</b>: internal forces from the end forces plus the element loads; deflection by integrating M/EI. With consistent loads the nodal values are exact.</li>
+      <li><b>Element ends</b>: straight lines between end values. <b>At center</b>: one value per element, as Patran's default; on coarse meshes it can miss the maximum.</li>
+      <li>Strain energy: exact value from the internal forces (and ½uᵀKu in the report).</li>
     </ul>
-    <h3>Stresses</h3>
-    <p>Like Nastran, bending stresses need fibre positions: the C, D, E, F points of the PBAR, or a PBARL section.
-    A PBAR without them gives the axial stress N/A only; the messages say so. CROD: axial stress N/A.</p>
-    <h3>Strain energy</h3>
-    <p>Two values are given: ½uᵀKu from the nodal displacements, and the exact energy ½∫(N²/EA + M²/EI + T²/GJ)dx from
-    the internal forces. With loads inside elements they differ on coarse meshes, even though the nodal displacements are exact.</p>
+
     <h3>Documentation</h3>
     <ul>
-      <li><a href="docs/implementation_notes.pdf" target="_blank" rel="noopener">Implementation notes (PDF)</a>: parser, element matrices, constraints, recovery, validation.</li>
-      <li><a href="docs/BE2_two_approaches.pdf" target="_blank" rel="noopener">BE 2 slides (PDF)</a>: the solver step by step, and the same problem in SymPy.</li>
-      <li><a href="docs/BE2_poutre_2travees_mini_nastran.ipynb" download>BE 2 notebook (.ipynb)</a>: the pure-Python mini-Nastran.</li>
-      <li><a href="solver.py" target="_blank" rel="noopener">solver.py</a>: the solver used by this page, also runs in CPython: <code>python solver.py model.bdf</code>.</li>
+      <li><a href="docs/implementation_notes.pdf" target="_blank" rel="noopener">Implementation notes (PDF)</a></li>
+      <li><a href="docs/pycofe_pipeline.ipynb" download>pycofe notebook (.ipynb)</a>: the CoFE pipeline step by step, with the Nastran comparison.</li>
+      <li><a href="docs/BE2_two_approaches.pdf" target="_blank" rel="noopener">BE 2 slides (PDF)</a> and <a href="docs/BE2_poutre_2travees_mini_nastran.ipynb" download>BE 2 notebook</a>.</li>
+      <li><a href="pycofe/__init__.py" target="_blank" rel="noopener">pycofe source</a>: also runs in CPython, <code>python -m pycofe model.bdf</code>.</li>
     </ul>
+    <p class="muted small">If the page looks outdated after an update, reload it with Ctrl+Shift+R (Cmd+Shift+R on a Mac).</p>
   </div>
 </dialog>
 
 <footer class="foot">
-  <span>Linear statics, small displacements, Euler–Bernoulli (Timoshenko if K1/K2 given). Teaching tool: check critical results with Nastran.</span>
-  <span><a href="docs/implementation_notes.pdf" target="_blank" rel="noopener">Implementation notes (PDF)</a> · <a href="docs/BE2_poutre_2travees_mini_nastran.ipynb" download>Notebook</a> · <span id="pyver" class="muted"></span></span>
+  <span>Linear analysis, small displacements. Solver: pycofe, a Python re-implementation of
+  <a href="https://github.com/vtpasquale/NASTRAN_CoFE" target="_blank" rel="noopener">CoFE</a> (A. Ricciardi, MIT). Teaching tool: check critical results with Nastran.</span>
+  <span><a href="docs/implementation_notes.pdf" target="_blank" rel="noopener">Notes (PDF)</a> · <a href="docs/pycofe_pipeline.ipynb" download>Notebook</a> · <span id="pyver" class="muted"></span></span>
 </footer>
+
 </body>
 </html>

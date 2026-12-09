@@ -1,0 +1,55 @@
+$ Euler column, SOL 105: pinned-pinned CBAR column, 16 elements, unit compressive load
+$ Expected first load factor: pi^2 E I / L^2 = 1727.2 (for P = 1 N): compare with the solver
+$ Subcase 1 = static reference, subcase 2 = buckling (STATSUB = 1)
+SOL 105
+CEND
+TITLE = EULER COLUMN
+SPC = 1
+SUBCASE 1
+  LABEL = STATIC REFERENCE, P = 1 N
+  LOAD = 10
+SUBCASE 2
+  LABEL = BUCKLING
+  STATSUB = 1
+  METHOD = 20
+BEGIN BULK
+EIGRL,20,,,3
+PBAR,1,1,100.,833.3333,833.3333,1406.
+MAT1,1,210000.,,0.3,7.85-9
+SPC1,1,12,1
+SPC1,1,2,17
+FORCE,10,17,,1.,-1.,0.,0.
+GRID,1,,0.0,0.,0.,,345
+GRID,2,,62.5,0.,0.,,345
+GRID,3,,125.0,0.,0.,,345
+GRID,4,,187.5,0.,0.,,345
+GRID,5,,250.0,0.,0.,,345
+GRID,6,,312.5,0.,0.,,345
+GRID,7,,375.0,0.,0.,,345
+GRID,8,,437.5,0.,0.,,345
+GRID,9,,500.0,0.,0.,,345
+GRID,10,,562.5,0.,0.,,345
+GRID,11,,625.0,0.,0.,,345
+GRID,12,,687.5,0.,0.,,345
+GRID,13,,750.0,0.,0.,,345
+GRID,14,,812.5,0.,0.,,345
+GRID,15,,875.0,0.,0.,,345
+GRID,16,,937.5,0.,0.,,345
+GRID,17,,1000.0,0.,0.,,345
+CBAR,1,1,1,2,0.,1.,0.
+CBAR,2,1,2,3,0.,1.,0.
+CBAR,3,1,3,4,0.,1.,0.
+CBAR,4,1,4,5,0.,1.,0.
+CBAR,5,1,5,6,0.,1.,0.
+CBAR,6,1,6,7,0.,1.,0.
+CBAR,7,1,7,8,0.,1.,0.
+CBAR,8,1,8,9,0.,1.,0.
+CBAR,9,1,9,10,0.,1.,0.
+CBAR,10,1,10,11,0.,1.,0.
+CBAR,11,1,11,12,0.,1.,0.
+CBAR,12,1,12,13,0.,1.,0.
+CBAR,13,1,13,14,0.,1.,0.
+CBAR,14,1,14,15,0.,1.,0.
+CBAR,15,1,15,16,0.,1.,0.
+CBAR,16,1,16,17,0.,1.,0.
+ENDDATA
