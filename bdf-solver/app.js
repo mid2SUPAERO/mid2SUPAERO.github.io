@@ -3,7 +3,7 @@
 "use strict";
 
 const PYODIDE_INDEX = "https://cdn.jsdelivr.net/pyodide/v0.27.7/full/";
-const DEFAULT_EXAMPLE = "be2_32elem.bdf";
+const DEFAULT_EXAMPLE = "poutre_2travees_32elem.bdf";
 const STORE_KEY = "bdf-solver-deck";
 
 const $ = (id) => document.getElementById(id);
@@ -17,9 +17,11 @@ const fmt = (v, d = 4) => (v === null || v === undefined || Number.isNaN(v)) ? "
 const uF = () => $("uF").value.trim() || "F";
 const uL = () => $("uL").value.trim() || "L";
 const unitOf = (q) => ({ M1: `${uF()}·${uL()}`, M2: `${uF()}·${uL()}`, T: `${uF()}·${uL()}`, V1: uF(), V2: uF(), N: uF(),
-  smax: `${uF()}/${uL()}²`, smin: `${uF()}/${uL()}²`, u1: uL(), u2: uL(), u3: uL() }[q] || "");
+  smax: `${uF()}/${uL()}²`, smin: `${uF()}/${uL()}²`, sax: `${uF()}/${uL()}²`, u1: uL(), u2: uL(), u3: uL(),
+  r1: "rad", r2: "rad", r3: "rad" }[q] || "");
 const qLabel = (q) => ({ M1: "M1", M2: "M2", V1: "V1", V2: "V2", N: "N", T: "T", smax: "σ max", smin: "σ min",
-  u1: "T1", u2: "T2", u3: "T3" }[q] || q);
+  u1: "T1", u2: "T2", u3: "T3", r1: "R1", r2: "R2", r3: "R3", sax: "σ axial" }[q] || q);
+const compName = (by) => by === "mag" ? "|U|" : ["", "T1", "T2", "T3", "R1", "R2", "R3"][+by];
 const norm = (v) => Math.hypot(v[0], v[1], v[2]);
 const add = (a, b, s = 1) => [a[0] + s * b[0], a[1] + s * b[1], a[2] + s * b[2]];
 function setStatus(text, kind) { const el = $("status"); el.textContent = text; el.className = "chip chip-" + kind; }
@@ -74,6 +76,7 @@ function run() {
     setStatus(out.ok ? `Solved in ${dt.toFixed(0)} ms` : "Errors — see messages", out.ok ? "ok" : "err");
     showMessages(out.messages || []);
     if (out.model && !S.gidTouched) $("cGid").checked = out.model.counts.grids <= 40;
+    if (out.model && !S.qTouched) $("qSel").value = out.model.elements.some(e => e.type === "CBAR") ? "M1" : "N";
     fillSubcases();
     renderAll();
   }, 30);
@@ -215,6 +218,21 @@ function renderModel() {
   }
   if (hinge.length) traces.push(pointTrace(view, hinge, { mode: "markers", marker: { size: 9, color: "#fff", line: { color: C.navy, width: 2 } },
     hovertext: hinge.map(() => "pin flag (released DOF)"), hoverinfo: "text" }));
+  // element hover: internal forces at the ends
+  if (sc && sc.ok) {
+    const EF = {}; for (const r of sc.eforces) EF[r.eid] = r;
+    const mid = [], txt = [];
+    for (const e of mo.elements) {
+      const r = EF[e.eid]; if (!r) continue;
+      mid.push(add(G[e.ga], add(G[e.gb], G[e.ga], -1), 0.5));
+      let t = `<b>${e.type} ${e.eid}</b> (grids ${e.ga} → ${e.gb})<br>N = ${fmt(r.N_A)} ${uF()}   σ axial = ${fmt(r.sax_A)}`;
+      if (e.type === "CBAR") t += `<br>M1: A ${fmt(r.M1_A)}  B ${fmt(r.M1_B)}<br>M2: A ${fmt(r.M2_A)}  B ${fmt(r.M2_B)}` +
+        `<br>V1 (A) ${fmt(r.V1_A)}   V2 (A) ${fmt(r.V2_A)}   T ${fmt(r.T_A)}<br>σ max ${fmt(Math.max(r.smax_A, r.smax_B))}   σ min ${fmt(Math.min(r.smin_A, r.smin_B))}`;
+      txt.push(t);
+    }
+    traces.push(pointTrace(view, mid, { mode: "markers", marker: { size: view === "3D" ? 4 : 10, color: "rgba(31,111,178,0.25)", symbol: "square" },
+      hovertext: txt, hoverinfo: "text" }));
+  }
   // grids
   const gp = mo.grids.map(g => [g[1], g[2], g[3]]);
   const ghover = mo.grids.map(g => `GRID ${g[0]}<br>(${fmt(g[1])}, ${fmt(g[2])}, ${fmt(g[3])})` +
@@ -331,10 +349,10 @@ function renderDeformed() {
   }
   traces.push(pointTrace(view, pts, { mode: "markers", hovertext: hov, hoverinfo: "text",
     marker: { size: view === "3D" ? 4 : 8, color: col, colorscale: by === "mag" ? "Viridis" : "RdBu", reversescale: by !== "mag",
-      showscale: true, colorbar: { title: { text: (by === "mag" ? "|U|" : "T" + by) + ` [${uL()}]`, side: "right" }, thickness: 12 } } }));
+      showscale: true, colorbar: { title: { text: compName(by) + ` [${+by > 3 ? "rad" : uL()}]`, side: "right" }, thickness: 12 } } }));
   let imax = 0;
   col.forEach((c, i) => { if (Math.abs(c) > Math.abs(col[imax])) imax = i; });
-  const title = `Deformed shape, scale × ${fmt(s, 3)}  ·  max ${by === "mag" ? "|U|" : "|T" + by + "|"} = ${fmt(Math.abs(col[imax]))} ${uL()} at grid ${sc.disp[imax][0]}`;
+  const title = `Deformed shape, scale × ${fmt(s, 3)}  ·  max |${compName(by).replace(/\|/g, "")}| = ${fmt(Math.abs(col[imax]))} ${+by > 3 ? "rad" : uL()} at grid ${sc.disp[imax][0]}`;
   draw(el, traces, view === "3D" ? layout3D(title) : layout2D(view, title), PLOT_CFG);
 }
 
@@ -352,6 +370,7 @@ function parseFilter(txt, ids) {
 }
 function fieldValues(f, q) {
   if (q[0] === "u") { const k = +q[1] - 1; return f.u.map(u => u[k]); }
+  if (q[0] === "r") { const k = +q[1] - 1; return f.r.map(u => u[k]); }
   return f[q];
 }
 function renderDiagrams() {
@@ -405,7 +424,9 @@ function renderDiagrams() {
 function diagNote(q, pos) {
   const conv = { M1: "M1 = E I1 v″ (positive = sagging for a beam along +X with y up).", M2: "M2 = E I2 w″.",
     V1: "V1 = dM1/dx.", V2: "V2 = dM2/dx.", N: "N > 0 in tension.", T: "Torque about the element x axis.",
-    smax: "σ = N/A − M1·y/I1 − M2·z/I2 at the stress points (blank if the PBAR defines none).", smin: "Same as σ max, smallest value.",
+    smax: "σ = N/A − M1·y/I1 − M2·z/I2 at the stress points; N/A only if the PBAR defines no C/D/E/F point.", smin: "Same as σ max, smallest value.",
+    sax: "Axial stress N/A, always available.",
+    r1: "Global rotation R1 along the elements.", r2: "Global rotation R2 along the elements.", r3: "Global rotation R3 along the elements (slope of the deflection in a planar XY model).",
     u1: "Global displacement T1 along the elements.", u2: "Global displacement T2 along the elements.", u3: "Global displacement T3 along the elements." }[q];
   const p = { exact: "Values from end forces + element loads: the beam-theory solution between nodes.",
     ends: "Straight lines between element end values (what the FORCE table gives).",
@@ -463,6 +484,9 @@ function renderTables() {
     head = ["Elem", "Type", "N (A)", "T", "M1 (A)", "M1 (B)", "M2 (A)", "M2 (B)", "V1 (A)", "V1 (B)", "V2 (A)", "V2 (B)", "σ max", "σ min"];
     rows = sc.eforces.map(r => [r.eid, r.type, r.N_A, r.T_A, r.M1_A, r.M1_B, r.M2_A, r.M2_B, r.V1_A, r.V1_B, r.V2_A, r.V2_B,
       maxN(r.smax_A, r.smax_B), minN(r.smin_A, r.smin_B)]);
+  } else if (t === "stress") {
+    head = ["Elem", "Type", "σ axial", "SA-MAX", "SA-MIN", "SB-MAX", "SB-MIN", "Content"];
+    rows = sc.eforces.map(r => [r.eid, r.type, r.sax_A, r.smax_A, r.smin_A, r.smax_B, r.smin_B, r.stress]);
   } else {
     head = ["", "FX", "FY", "FZ", "MX", "MY", "MZ"];
     rows = [["Applied loads", ...sc.applied], ["SPC forces", ...sc.reactions], ["Sum (should be ~0)", ...sc.applied.map((v, i) => v + sc.reactions[i])]];
@@ -473,7 +497,7 @@ function renderTables() {
   const MAXR = 3000;
   let html = "<table class='res'><thead><tr>" + head.map(h => `<th>${h}</th>`).join("") + "</tr></thead><tbody>";
   rows.slice(0, MAXR).forEach((r, i) => {
-    html += "<tr>" + r.map((v, j) => `<td class="${best[j] === i ? "hi" : ""}">${typeof v === "number" && j > 0 ? fmtT(v) : v}</td>`).join("") + "</tr>";
+    html += "<tr>" + r.map((v, j) => `<td class="${best[j] === i ? "hi" : ""}">${typeof v === "number" && j > 0 ? fmtT(v) : (v === null ? "—" : v)}</td>`).join("") + "</tr>";
   });
   html += "</tbody></table>";
   if (rows.length > MAXR) html += `<p class="note small">Showing ${MAXR} of ${rows.length} rows — download the CSV for all.</p>`;
@@ -502,12 +526,18 @@ function renderSummary() {
   if (!sc.ok) { k("Status", "singular", true); k("Mechanisms", (sc.mechanisms || []).length, true); return; }
   k("f-set / s-set", `${sc.n_f} / ${sc.n_s}`);
   k("EPSILON", sc.epsilon.toExponential(2), Math.abs(sc.epsilon) > 1e-6);
-  let um = 0, ug = 0;
-  for (const d of sc.disp) { const u = norm([d[1], d[2], d[3]]); if (u > um) { um = u; ug = d[0]; } }
-  k("max |U|", `${fmt(um)} ${uL()} (grid ${ug})`);
+  let um = 0, where = "";
+  for (const d of sc.disp) { const u = norm([d[1], d[2], d[3]]); if (u > um) { um = u; where = `grid ${d[0]}`; } }
+  for (const [id, f] of Object.entries(sc.fields)) f.u.forEach((u, i) => {   // the maximum can be inside an element
+    const m = norm(u); if (m > um * (1 + 1e-9)) { um = m; where = `elem ${id}, x = ${fmt(f.xyz[i][0], 4)}`; } });
+  k("max |U|", `${fmt(um)} ${uL()} (${where})`);
   let mm = 0, me = 0;
   for (const [id, f] of Object.entries(sc.fields)) for (let i = 0; i < f.M1.length; i++) { const m = Math.hypot(f.M1[i], f.M2[i]); if (m > mm) { mm = m; me = id; } }
   if (mm > 0) k("max |M|", `${fmt(mm)} ${uF()}·${uL()} (elem ${me})`);
+  let sm = 0, se = 0;
+  for (const r of sc.eforces) for (const v of [r.smax_A, r.smin_A, r.smax_B, r.smin_B]) if (v !== null && Math.abs(v) > sm) { sm = Math.abs(v); se = r.eid; }
+  if (sm > 0) k("max |σ|", `${fmt(sm)} ${uF()}/${uL()}² (elem ${se})`);
+  k("Strain energy", `${fmt(sc.energy_exact)} ${uF()}·${uL()}`);
   const res = Math.max(...sc.applied.map((v, i) => Math.abs(v + sc.reactions[i])));
   const ref = Math.max(1e-300, ...sc.applied.map(Math.abs));
   k("Equilibrium", res <= 1e-6 * ref ? "OK" : fmt(res), res > 1e-6 * ref);
@@ -589,6 +619,7 @@ window.addEventListener("DOMContentLoaded", () => {
   $("scale").addEventListener("input", renderDeformed);
   $("btnAuto").addEventListener("click", () => { $("scale").value = 0; renderDeformed(); });
   for (const id of ["qSel", "xSel", "posSel", "cOnStruct", "cFlip"]) $(id).addEventListener("change", renderDiagrams);
+  $("qSel").addEventListener("change", () => { S.qTouched = true; });
   $("eFilter").addEventListener("change", renderDiagrams);
   $("tSel").addEventListener("change", renderTables);
   $("btnCsv").addEventListener("click", tableCsv);

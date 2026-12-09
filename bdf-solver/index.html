@@ -34,12 +34,27 @@
       <label class="sr-only" for="exampleSel">Examples</label>
       <select id="exampleSel" class="sel">
         <option value="">Examples…</option>
-        <option value="be2_32elem.bdf">BE 2 — two-span beam, 32 CBAR</option>
-        <option value="be2_1elem_fixed.bdf">BE 2 — 1 element/span, fixed format, PBARL</option>
-        <option value="cantilever_large_field.bdf">Cantilever — large field GRID*</option>
-        <option value="truss_crod.bdf">Two-bar truss — CROD + AUTOSPC</option>
-        <option value="portal_hinge_subcases.bdf">Portal frame — hinge, GRAV, 2 subcases</option>
-        <option value="frame3d_torsion.bdf">3D L-frame — bending + torsion</option>
+        <optgroup label="BE 1 — three-bar truss (CROD)">
+          <option value="treillis_3barres.bdf">Three-bar truss — free field</option>
+          <option value="treillis_3barres_petitchamp.bdf">Three-bar truss — small fixed field</option>
+          <option value="treillis_3barres_variante.bdf">Variant A2 = 2A (statically indeterminate)</option>
+        </optgroup>
+        <optgroup label="BE 2 — two-span continuous beam (CBAR)">
+          <option value="poutre_2travees_2elem.bdf">1 element per span</option>
+          <option value="poutre_2travees_8elem.bdf">4 elements per span</option>
+          <option value="poutre_2travees_32elem.bdf">16 elements per span</option>
+        </optgroup>
+        <optgroup label="BE 2 — L-shaped frame, 2 subcases">
+          <option value="portique_L_2elem.bdf">2 elements</option>
+          <option value="portique_L_raffine.bdf">9 elements</option>
+        </optgroup>
+        <optgroup label="More">
+          <option value="be2_1elem_fixed.bdf">Beam in fixed format with PBARL</option>
+          <option value="cantilever_large_field.bdf">Cantilever — large field GRID*</option>
+          <option value="truss_crod.bdf">Two-bar truss — AUTOSPC</option>
+          <option value="portal_hinge_subcases.bdf">Portal frame — hinge, GRAV</option>
+          <option value="frame3d_torsion.bdf">3D L-frame — bending + torsion</option>
+        </optgroup>
       </select>
       <label class="btn btn-ghost file-btn">Open .bdf
         <input id="fileInput" type="file" accept=".bdf,.dat,.nas,.blk,.txt">
@@ -102,6 +117,7 @@
         <button class="btn btn-ghost sm" id="btnAuto" type="button">Auto scale</button>
         <label>Colour by <select id="colorBy" class="sel sm">
           <option value="mag">|U|</option><option value="1">T1</option><option value="2">T2</option><option value="3">T3</option>
+          <option value="4">R1</option><option value="5">R2</option><option value="6">R3</option>
         </select></label>
         <label><input type="checkbox" id="cUndef" checked> Undeformed</label>
       </div>
@@ -118,11 +134,15 @@
           <option value="V2">V2 = dM2/dx</option>
           <option value="N">N — axial</option>
           <option value="T">T — torque</option>
-          <option value="smax">σ max</option>
-          <option value="smin">σ min</option>
+          <option value="sax">σ axial = N/A</option>
+          <option value="smax">σ max (axial + bending)</option>
+          <option value="smin">σ min (axial + bending)</option>
           <option value="u1">T1 displacement</option>
           <option value="u2">T2 displacement</option>
           <option value="u3">T3 displacement</option>
+          <option value="r1">R1 rotation</option>
+          <option value="r2">R2 rotation</option>
+          <option value="r3">R3 rotation</option>
         </select></label>
         <label>Abscissa <select id="xSel" class="sel sm">
           <option value="X">X</option><option value="Y">Y</option><option value="Z">Z</option>
@@ -146,6 +166,7 @@
           <option value="disp">Displacements</option>
           <option value="spcf">SPC forces (reactions)</option>
           <option value="ef">Element forces</option>
+          <option value="stress">Stresses</option>
           <option value="eq">Equilibrium check</option>
         </select></label>
         <button class="btn btn-ghost sm" id="btnCsv" type="button">Download CSV</button>
@@ -202,13 +223,25 @@
       <li><b>Element ends</b>: straight lines between end values, as a plot of the FORCE table.</li>
       <li><b>At center</b>: one value per element, as Patran's default <i>Position = At Center</i>; on a coarse mesh it can miss the maximum or even its sign.</li>
     </ul>
-    <p class="muted small">Solver: <code>solver.py</code>, plain numpy, also runs in CPython: <code>python solver.py model.bdf</code>.</p>
+    <h3>Stresses</h3>
+    <p>Like Nastran, bending stresses need fibre positions: the C, D, E, F points of the PBAR, or a PBARL section.
+    A PBAR without them gives the axial stress N/A only; the messages say so. CROD: axial stress N/A.</p>
+    <h3>Strain energy</h3>
+    <p>Two values are given: ½uᵀKu from the nodal displacements, and the exact energy ½∫(N²/EA + M²/EI + T²/GJ)dx from
+    the internal forces. With loads inside elements they differ on coarse meshes, even though the nodal displacements are exact.</p>
+    <h3>Documentation</h3>
+    <ul>
+      <li><a href="docs/implementation_notes.pdf" target="_blank" rel="noopener">Implementation notes (PDF)</a>: parser, element matrices, constraints, recovery, validation.</li>
+      <li><a href="docs/BE2_two_approaches.pdf" target="_blank" rel="noopener">BE 2 slides (PDF)</a>: the solver step by step, and the same problem in SymPy.</li>
+      <li><a href="docs/BE2_poutre_2travees_mini_nastran.ipynb" download>BE 2 notebook (.ipynb)</a>: the pure-Python mini-Nastran.</li>
+      <li><a href="solver.py" target="_blank" rel="noopener">solver.py</a>: the solver used by this page, also runs in CPython: <code>python solver.py model.bdf</code>.</li>
+    </ul>
   </div>
 </dialog>
 
 <footer class="foot">
   <span>Linear statics, small displacements, Euler–Bernoulli (Timoshenko if K1/K2 given). Teaching tool: check critical results with Nastran.</span>
-  <span id="pyver" class="muted"></span>
+  <span><a href="docs/implementation_notes.pdf" target="_blank" rel="noopener">Implementation notes (PDF)</a> · <a href="docs/BE2_poutre_2travees_mini_nastran.ipynb" download>Notebook</a> · <span id="pyver" class="muted"></span></span>
 </footer>
 </body>
 </html>

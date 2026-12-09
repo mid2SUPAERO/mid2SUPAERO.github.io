@@ -1,0 +1,46 @@
+$ =====================================================================
+$  BE 2 - Poutre continue a deux travees (cf. PC 2, exercice 2)
+$  Maillage minimal : 1 element par travee
+$  Section rectangulaire 40 (large) x 60 (haute) mm
+$    A = 2400 mm2   I1 = 720000 mm4 (flexion dans le plan xy)
+$    I2 = 320000 mm4 (hors plan)    J = 752640 mm4
+$  q = 10 N/mm vers le bas sur la travee 1 uniquement
+$ =====================================================================
+SOL 101
+CEND
+TITLE    = BE2 - POUTRE CONTINUE 2 TRAVEES - 2 ELEMENTS
+SPC  = 10
+LOAD = 20
+DISPLACEMENT(PRINT) = ALL
+SPCFORCES(PRINT)    = ALL
+FORCE(PRINT)        = ALL
+BEGIN BULK
+PARAM,POST,-1
+PARAM,PRTMAXIM,YES
+$
+$ ..... noeuds ....................................................
+GRID,1,,0.0000,0.,0.
+GRID,2,,1000.,0.,0.
+GRID,3,,2000.,0.,0.
+$
+$ ..... elements CBAR : le vecteur (0.,1.,0.) oriente le plan 1
+$       de flexion dans le plan global xy
+CBAR,1,1,1,2,0.,1.,0.
+CBAR,2,1,2,3,0.,1.,0.
+$
+$ PBAR,PID,MID,A,I1,I2,J
+PBAR,1,1,2400.,720000.,320000.,752640.
+MAT1,1,70000.,,0.33,2.7E-9
+$
+$ ..... conditions aux limites ....................................
+$ Appuis simples : deplacement vertical bloque en 1, 2 et 3
+SPC1,10,2,1,2,3
+$ Blocage du mouvement axial d'ensemble (1 seul noeud suffit)
+SPC1,10,1,1
+$ Probleme plan : on bloque z, rot-x et rot-y sur tous les noeuds
+SPC1,10,345,1,THRU,3
+$
+$ ..... chargement reparti ........................................
+$ PLOAD1,SID,EID,TYPE,SCALE,X1,P1,X2,P2
+PLOAD1,20,1,FY,FR,0.,-10.,1.,-10.
+ENDDATA

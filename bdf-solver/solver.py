@@ -472,6 +472,7 @@ class Element:
         if mat is None:
             raise BDFError(f"{kind} {eid}: material {p['mid']} (MAT1) not found")
         self.p, self.mat = p, mat
+        self.p_id = e["pid"]
         self.E, self.G = mat["E"], mat["G"]
         self.A = p["A"]
         self.I1, self.I2 = p.get("I1", 0.0), p.get("I2", 0.0)
@@ -487,6 +488,12 @@ class Element:
             if K2 and self.G > 0:
                 self.ks2 = K2 * self.A * self.G
                 phi2 = 12 * self.E * self.I2 / (self.ks2 * self.L ** 2)
+        if kind == "CROD" or (self.I1 == 0 and self.I2 == 0):
+            self.stress_kind = "axial"
+        elif p.get("rmax") or p.get("pts"):
+            self.stress_kind = "axial+bending"
+        else:
+            self.stress_kind = "axial only (no C/D/E/F points)"
         self.k = k_local(self.E, self.G, self.A, self.I1, self.I2, self.J, self.L, phi1, phi2,
                          rod=(kind == "CROD"))
         self.T = T12(self.R)
@@ -777,6 +784,7 @@ def solve_subcase(sc, m, gids, gpos, elems_base, msgs):
 
     # --- element results ---------------------------------------------------------------
     eres, fields = [], {}
+    energy_exact = 0.0
     for eid, e in sorted(elems.items()):
         f = feq[eid]
         ul = e.local_disp(ug, f)
@@ -786,45 +794,93 @@ def solve_subcase(sc, m, gids, gpos, elems_base, msgs):
                   N_A=-fl[0], N_B=fl[6], T_A=-fl[3], T_B=fl[9],
                   M1_A=-fl[5], M1_B=fl[11], M2_A=fl[4], M2_B=-fl[10],
                   V1_A=fl[1], V1_B=-fl[7], V2_A=fl[2], V2_B=-fl[8])
-        # fields along the element
-        ns = 21
-        s = np.linspace(0.0, 1.0, ns)
-        xs = s * L
-        N, Tq, M1, M2, V1, V2 = (np.zeros(ns) for _ in range(6))
-        for i, x in enumerate(xs):
+        # fields along the element: fine grid for the integration, plus the points where V or the slope
+        # vanish, so that the extremes of M and of the deflection are sampled exactly
+        def internal(x, r_=r_, e=e):
             I0, I1_ = e.load_integrals(x)
-            N[i] = r_["N_A"] - I0[0]
-            Tq[i] = r_["T_A"]
-            V1[i] = r_["V1_A"] + I0[1]
-            V2[i] = r_["V2_A"] + I0[2]
-            M1[i] = r_["M1_A"] + r_["V1_A"] * x + I1_[1]
-            M2[i] = r_["M2_A"] + r_["V2_A"] * x + I1_[2]
+            return (r_["N_A"] - I0[0], r_["T_A"], r_["M1_A"] + r_["V1_A"] * x + I1_[1],
+                    r_["M2_A"] + r_["V2_A"] * x + I1_[2], r_["V1_A"] + I0[1], r_["V2_A"] + I0[2])
         if e.kind == "CROD":
-            M1[:] = M2[:] = V1[:] = V2[:] = 0.0
             r_.update(M1_A=0.0, M1_B=0.0, M2_A=0.0, M2_B=0.0, V1_A=0.0, V1_B=0.0, V2_A=0.0, V2_B=0.0)
-        # displacements along the element (local), integrated from end A, closed at end B
-        ux = ul[0] + (ul[6] - ul[0]) * s
+
+        def sample(xg):
+            F = np.array([internal(x) for x in xg]).T
+            N_, T_, M1_, M2_, V1_, V2_ = F
+            if e.kind == "CROD":
+                M1_, M2_, V1_, V2_ = (0.0 * N_ for _ in range(4))
+            sg = xg / L
+            ux_ = ul[0] + (ul[6] - ul[0]) * sg
+            rx_ = ul[3] + (ul[9] - ul[3]) * sg
+            if e.kind == "CBAR":
+                vy_, rz_ = integrate_deflection(xg, M1_, V1_, e.E * e.I1, e.ks1, ul[1], ul[5], ul[7], ul[11])
+                wz_, wp_ = integrate_deflection(xg, M2_, V2_, e.E * e.I2, e.ks2, ul[2], -ul[4], ul[8], -ul[10])
+                ry_ = -wp_
+            else:
+                vy_ = ul[1] + (ul[7] - ul[1]) * sg
+                wz_ = ul[2] + (ul[8] - ul[2]) * sg
+                ry_ = ul[4] + (ul[10] - ul[4]) * sg
+                rz_ = ul[5] + (ul[11] - ul[5]) * sg
+            return N_, T_, M1_, M2_, V1_, V2_, ux_, vy_, wz_, rx_, ry_, rz_
+
+        def roots(xg, y):
+            out = []
+            for k in range(len(xg) - 1):
+                if y[k] == 0 or y[k] * y[k + 1] < 0:
+                    x0 = xg[k] if y[k] == 0 else xg[k] - y[k] * (xg[k + 1] - xg[k]) / (y[k + 1] - y[k])
+                    if 1e-9 * L < x0 < L * (1 - 1e-9):
+                        out.append(x0)
+            return out
+
+        NF = 240
+        xg = np.linspace(0.0, L, NF + 1)
+        extra = []
         if e.kind == "CBAR":
-            vy = integrate_deflection(xs, M1, V1, e.E * e.I1, e.ks1, ul[1], ul[5], ul[7], ul[11])
-            wz = integrate_deflection(xs, M2, V2, e.E * e.I2, e.ks2, ul[2], -ul[4], ul[8], -ul[10])
-        else:
-            vy = ul[1] + (ul[7] - ul[1]) * s
-            wz = ul[2] + (ul[8] - ul[2]) * s
+            p1 = sample(xg)
+            for arr in (p1[4], p1[5], p1[11], p1[10]):          # V1, V2, rz (=v'), ry (=-w')
+                if np.ptp(arr) > 1e-12 * (np.abs(arr).max() + 1e-300):
+                    extra += roots(xg, arr)
+        xg = np.unique(np.r_[xg, extra])
+        N, Tq, M1, M2, V1, V2, ux, vy, wz, rx, ry, rz = sample(xg)
+        keep = np.unique(np.r_[np.searchsorted(xg, np.linspace(0.0, L, 41)), np.searchsorted(xg, extra)])
+        keep = keep[keep < len(xg)]
+        xs = xg[keep]
+        N, Tq, M1, M2, V1, V2, ux, vy, wz, rx, ry, rz = (a[keep] for a in
+                                                         (N, Tq, M1, M2, V1, V2, ux, vy, wz, rx, ry, rz))
         ug_pts = (e.R.T @ np.vstack([ux, vy, wz])).T
+        rg_pts = (e.R.T @ np.vstack([rx, ry, rz])).T
+        # exact strain energy of the element from its internal forces (Gauss, split at point loads)
+        cuts = sorted({0.0, L} | {ld["a"] for ld in e.loads if ld["type"] == "conc" and 0 < ld["a"] < L}
+                      | {c for ld in e.loads if ld["type"] == "dist" for c in (ld["a"], ld["b"]) if 0 < c < L})
+        gp5, gw5 = np.polynomial.legendre.leggauss(6)
+        e_energy = 0.0
+        for a0, b0 in zip(cuts[:-1], cuts[1:]):
+            for g_, w_ in zip(gp5, gw5):
+                x_ = 0.5 * (b0 - a0) * g_ + 0.5 * (a0 + b0)
+                n_, t_, m1_, m2_, v1_, v2_ = internal(x_ - 1e-12 if x_ >= b0 else x_)
+                d_ = n_ ** 2 / (e.E * e.A) if e.A else 0.0
+                if e.G * e.J > 0:
+                    d_ += t_ ** 2 / (e.G * e.J)
+                if e.kind == "CBAR":
+                    d_ += (m1_ ** 2 / (e.E * e.I1) if e.I1 else 0) + (m2_ ** 2 / (e.E * e.I2) if e.I2 else 0)
+                    d_ += (v1_ ** 2 / e.ks1 if e.ks1 else 0) + (v2_ ** 2 / e.ks2 if e.ks2 else 0)
+                e_energy += 0.5 * 0.5 * (b0 - a0) * w_ * d_
+        energy_exact += e_energy
         pts = e.xa[None, :] + np.outer(xs, e.R[0])
         # stresses
         smax, smin = stress_range(e, N, M1, M2)
-        r_.update(smax_A=smax[0], smin_A=smin[0], smax_B=smax[-1], smin_B=smin[-1])
+        sax = N / e.A if e.A else np.zeros_like(N)
+        r_.update(smax_A=smax[0], smin_A=smin[0], smax_B=smax[-1], smin_B=smin[-1],
+                  sax_A=sax[0], sax_B=sax[-1], energy=e_energy, stress=e.stress_kind)
         for k_ in list(r_):
             if isinstance(r_[k_], (np.floating, float)):
                 r_[k_] = float(r_[k_])
         eres.append(r_)
-        fields[str(eid)] = dict(s=xs.tolist(), xyz=pts.tolist(), u=ug_pts.tolist(),
+        fields[str(eid)] = dict(s=xs.tolist(), xyz=pts.tolist(), u=ug_pts.tolist(), r=rg_pts.tolist(), sax=sax.tolist(),
                                 N=N.tolist(), T=Tq.tolist(), M1=M1.tolist(), M2=M2.tolist(),
                                 V1=V1.tolist(), V2=V2.tolist(), smax=smax.tolist(), smin=smin.tolist())
 
     res.update(ok=True, n_f=int(len(f_dofs)), n_s=int(len(s_dofs)), epsilon=eps,
-               energy=float(0.5 * ug @ (K @ ug)),
+               energy=float(0.5 * ug @ (K @ ug)), energy_exact=float(energy_exact),
                autospc=autospc, mechanisms=[],
                spc_by_grid={str(g): "".join(str(c) for c in sorted(cs)) for g, cs in spc_by_grid.items()},
                disp=[[int(g)] + U[i].tolist() for i, g in enumerate(gids)],
@@ -837,20 +893,23 @@ def solve_subcase(sc, m, gids, gpos, elems_base, msgs):
 def integrate_deflection(x, M, V, EI, kGA, vA, thA, vB, thB):
     """EI theta' = M, v' = theta - V/kGA, from end A; linear closure to match v_B."""
     if EI <= 0:
-        return vA + (vB - vA) * x / x[-1]
+        return vA + (vB - vA) * x / x[-1], thA + (thB - thA) * x / x[-1]
     th = np.zeros_like(x)
     v = np.zeros_like(x)
     th[0], v[0] = thA, vA
+    # corrected trapezoid rule (Euler-Maclaurin end correction): exact for cubic integrands.
+    # d(M)/dx = V and d(theta)/dx = M/EI are known, so the correction costs nothing.
     for i in range(1, len(x)):
         h = x[i] - x[i - 1]
-        th[i] = th[i - 1] + 0.5 * h * (M[i] + M[i - 1]) / EI
+        th[i] = th[i - 1] + (0.5 * h * (M[i] + M[i - 1]) - h * h / 12 * (V[i] - V[i - 1])) / EI
     slope = th - (V / kGA if kGA else 0.0)
-    # Simpson-like refinement: integrate slope with trapezoid on the (fine) grid
+    dslope = M / EI
     for i in range(1, len(x)):
         h = x[i] - x[i - 1]
-        v[i] = v[i - 1] + 0.5 * h * (slope[i] + slope[i - 1])
+        v[i] = v[i - 1] + 0.5 * h * (slope[i] + slope[i - 1]) - h * h / 12 * (dslope[i] - dslope[i - 1])
     v = v + (vB - v[-1]) * x / x[-1]
-    return v
+    th = th + (thB - th[-1]) * x / x[-1]          # closure on the end rotation (trapezoid error only)
+    return v, th
 
 
 def stress_range(e, N, M1, M2):
@@ -864,8 +923,8 @@ def stress_range(e, N, M1, M2):
         b = np.sqrt(M1 ** 2 + M2 ** 2) * rmax / e.I1
         return N / A + b, N / A - b
     if not pts:
-        nan = np.full_like(N, np.nan)
-        return nan, nan
+        s = N / A                   # no stress recovery point: axial stress only (as Nastran)
+        return s, s
     vals = np.array([N / A - (M1 * y / e.I1 if e.I1 else 0) - (M2 * z / e.I2 if e.I2 else 0) for y, z in pts])
     return vals.max(0), vals.min(0)
 
@@ -897,6 +956,11 @@ def run(text):
                     msgs.error(str(err))
         if not elems:
             msgs.error("No CBAR or CROD element found.")
+        nopts = sorted({e_.p_id for e_ in elems.values() if e_.stress_kind.startswith("axial only")})
+        if nopts:
+            msgs.info(f"PBAR {', '.join(map(str, nopts))}: no stress recovery points (C1 ... F2), so the stresses "
+                      "are the axial stress N/A only, as in Nastran. Add the C, D, E, F points on the PBAR "
+                      "continuation (or use a PBARL) to get bending stresses.")
         # model checks
         xyz = np.array([m["grid"][g]["xyz"] for g in gids])
         span = float(np.ptp(xyz, axis=0).max()) if len(gids) > 1 else 1.0
@@ -974,6 +1038,8 @@ def _clean(o):
         return int(o)
     if isinstance(o, float) and not math.isfinite(o):
         return None
+    if isinstance(o, float) and o == 0.0:
+        return 0.0
     return o
 
 
@@ -1002,8 +1068,8 @@ def f06_report(out):
             for k, mm in enumerate(sc.get("mechanisms", [])):
                 L.append(f"   mechanism {k + 1}: " + ", ".join(f"grid {g} {cmp} ({v:+.2f})" for g, cmp, v in mm))
             continue
-        L.append(f" f-set = {sc['n_f']}   s-set = {sc['n_s']}   EPSILON = {sc['epsilon']:.3E}   "
-                 f"strain energy = {sc['energy']:.6E}")
+        L.append(f" f-set = {sc['n_f']}   s-set = {sc['n_s']}   EPSILON = {sc['epsilon']:.3E}")
+        L.append(f" strain energy: 1/2 u.K.u = {sc['energy']:.6E}   exact from internal forces = {sc['energy_exact']:.6E}")
         if sc.get("autospc"):
             L.append(" AUTOSPC: " + ", ".join(f"{g}-{c_}" for g, c_ in sc["autospc"][:30])
                      + (" ..." if len(sc["autospc"]) > 30 else ""))
@@ -1025,6 +1091,13 @@ def f06_report(out):
         for r in sc["eforces"]:
             L.append(f"{r['eid']:>8} {r['M1_A']:13.5E} {r['M2_A']:13.5E} {r['M1_B']:13.5E} {r['M2_B']:13.5E}"
                      f" {r['V1_A']:13.5E} {r['V2_A']:13.5E} {r['N_A']:13.5E} {r['T_A']:13.5E}")
+        L.append("")
+        L.append("                         S T R E S S E S   I N   B A R / R O D   E L E M E N T S")
+        L.append(f"{'EL':>8} {'AXIAL (A)':>13} {'SA-MAX':>13} {'SA-MIN':>13} {'SB-MAX':>13} {'SB-MIN':>13}   CONTENT")
+        for r in sc["eforces"]:
+            r = {k: (v + 0.0 if isinstance(v, float) else v) for k, v in r.items()}
+            L.append(f"{r['eid']:>8} {r['sax_A']:13.5E} {r['smax_A']:13.5E} {r['smin_A']:13.5E} {r['smax_B']:13.5E}"
+                     f" {r['smin_B']:13.5E}   {r['stress']}")
         ap, re_ = np.array(sc["applied"]), np.array(sc["reactions"])
         L.append("")
         L.append(" EQUILIBRIUM (about the origin)     FX            FY            FZ            MX            MY            MZ")

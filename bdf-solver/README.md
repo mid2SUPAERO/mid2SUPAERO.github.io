@@ -12,7 +12,10 @@ the results. No server, no upload: GitHub Pages serves the files as they are.
 | `style.css` | styles |
 | `app.js` | loads Python, runs the solver, draws the plots and tables (Plotly) |
 | `solver.py` | the solver: parser, element matrices, assembly, SPC partitioning, AUTOSPC, solution, recovery |
-| `examples/*.bdf` | example decks shown in the *Examples* menu |
+| `examples/*.bdf` | example decks shown in the *Examples* menu (BE 1 truss, BE 2 beam and L-frame, extra cases) |
+| `docs/implementation_notes.pdf` (+ `.tex`) | how the solver works: parser, elements, loads, constraints, recovery, validation |
+| `docs/BE2_two_approaches.pdf` | BE 2 slides: the numpy mini-Nastran step by step, and the SymPy hand calculation |
+| `docs/BE2_poutre_2travees_mini_nastran.ipynb` | the BE 2 notebook (pure Python, numpy + SymPy) |
 
 ## Put it on https://mid2supaero.github.io
 
@@ -20,7 +23,7 @@ the results. No server, no upload: GitHub Pages serves the files as they are.
    (next to `surrogate/`, `gp-bo/`, …).
 2. Commit and push. The page is then at **https://mid2supaero.github.io/bdf-solver/**.
 3. Optional: link it from `teaching.html`. A link can open a given example directly:
-   `https://mid2supaero.github.io/bdf-solver/?example=be2_32elem`
+   `https://mid2supaero.github.io/bdf-solver/?example=poutre_2travees_32elem`
 
 Jekyll copies these files unchanged (no front matter needed). The page loads two libraries from jsDelivr:
 Pyodide 0.27.7 (about 15 MB the first time, then cached by the browser) and Plotly 2.35.2.
@@ -38,12 +41,12 @@ python -m http.server 8000
 The solver also runs on its own in CPython:
 
 ```bash
-python solver.py examples/be2_32elem.bdf      # prints an F06-like report
+python solver.py examples/poutre_2travees_32elem.bdf      # prints an F06-like report
 ```
 
 ## Add an example
 
-Drop the `.bdf` into `examples/` and add one line in the `<select id="exampleSel">` of `index.html`:
+Drop the `.bdf` into `examples/` and add one line in the `<select id="exampleSel">` of `index.html`, inside the `<optgroup>` you want:
 
 ```html
 <option value="my_model.bdf">My model — short description</option>
@@ -78,16 +81,32 @@ Drop the `.bdf` into `examples/` and add one line in the `<select id="exampleSel
 
 Nastran's printed CBAR forces follow Nastran's own sign convention: compare magnitudes, or check one sign by hand.
 
+## Post-processing
+
+* **Model**: geometry, merged SPCs per grid, loads, element axes; hover an element for its end forces and stresses.
+* **Deformed**: scale slider, colour by |U|, T1–T3 or R1–R3; the shape inside elements is the beam-theory solution.
+* **Diagrams**: N, T, M1, M2, V1, V2, σ axial, σ max/min, T1–T3, R1–R3 along X, Y, Z or the element length;
+  *exact inside elements*, *element ends* or *at center* (Patran); optionally drawn on the structure.
+* **Tables**: displacements, SPC forces, element forces, stresses, equilibrium check; CSV export.
+* **Report**: F06-like text, and the whole result object as JSON.
+
+Stresses: like Nastran, bending stresses need the C/D/E/F points of the PBAR (or a PBARL). Without them the page gives
+the axial stress N/A and says so. Strain energy: both ½uᵀKu and the exact value from the internal forces are given.
+
 ## Validation (examples folder)
 
-| Case | Quantity | Expected | Solver |
+| Deck | Quantity | Expected | Solver |
 |---|---|---|---|
-| BE 2, 32 CBAR and 2 CBAR (fixed format, PBARL) | θ1, θ2, θ3 (rad) | qL³/96EI·(−3, 2, −1) | exact to 1e-12 |
-| | reactions (N) | 4375 / 6250 / −625 | exact |
-| | M support, M max (N·mm) | −625 000, 957 031 | exact |
+| BE 1 truss, free and small field | v4; N1, N2, N3; σ | −0.65983 mm; −2000, −8000, −2000 N; −20, −80, −20 MPa | same |
+| BE 1 variant A2 = 2A | v4; N1, N2 | −0.36657 mm; −1111.1, −8888.9 N | same |
+| BE 2, 1, 4 and 16 elements/span | θ1, θ2, θ3 | qL³/96EI·(−3, 2, −1) | exact for all meshes |
+| | reactions | 4375 / 6250 / −625 N | exact |
+| | M max, v max (exact curves) | 957 031.25 N·mm at 437.5; 1.815587 mm at 472.44 | all meshes |
+| | strain energy | ½∫M²/EI = 5683.697 N·mm | exact value on all meshes; ½uᵀKu = 4305.8 / 5678.3 / 5683.7 |
+| L-frame, 2 and 9 elements, 2 subcases | corner displacements | mesh independent | identical |
 | Cantilever (GRID*) | tip deflection | PL³/3EI = 190.477 mm | 190.477 |
 | Two-bar truss (CROD) | bar force, deflection | 707.1 N, 0.03536 mm | same |
-| 3D L-frame (PBARL TUBE) | tip deflection | Pb³/3EI + Pa³/3EI + Pb²a/GJ = 7.49957 mm | 7.49957 |
+| 3D L-frame (PBARL TUBE) | tip deflection | 7.49957 mm (bending + torsion) | 7.49957 |
 | Portal frame (pin flag, GRAV) | moment at the hinge; vertical reaction | 0; total weight | 0; equal |
 
 Teaching tool: check critical results with Nastran.
