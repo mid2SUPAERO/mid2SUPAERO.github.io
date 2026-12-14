@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Why Wings Flutter</title>
+  <!-- Distill template (https://github.com/distillpub/template, Apache-2.0), built locally.
+       To use the hosted copy instead: <script src="https://distill.pub/template.v2.js"></script> -->
+  <script src="template.v2.js"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<d-front-matter>
+  <script type="text/json">{
+  "title": "Why Wings Flutter",
+  "description": "Part 1 of 2. The typical section, from steady aerodynamics to Theodorsen's theory: divergence, coalescence flutter, the energy mechanism, and the V-g and p-k methods.",
+  "published": "December 14, 2026",
+  "authors": [
+    {
+      "author": "Joseph Morlier",
+      "authorURL": "https://mid2supaero.github.io",
+      "affiliations": [{"name": "ISAE-SUPAERO, University of Toulouse", "url": "https://www.isae-supaero.fr"}]
+    },
+    {
+      "author": "Claude",
+      "authorURL": "https://www.anthropic.com",
+      "affiliations": [{"name": "Anthropic", "url": "https://www.anthropic.com"}]
+    }
+  ],
+  "katex": { "delimiters": [ {"left": "$", "right": "$", "display": false}, {"left": "$$", "right": "$$", "display": true} ] }
+  }</script>
+</d-front-matter>
+
+<d-title>
+  <h1>Why Wings Flutter</h1>
+  <p>Part 1 of 2 — A rigid airfoil on two springs already contains everything: divergence, coalescence, a phase shift that pumps energy out of the airflow, and a lift that lags behind the motion. From steady aerodynamics to Theodorsen, the V-g and the p-k methods.</p>
+</d-title>
+
+<d-byline></d-byline>
+
+<d-article>
+
+<p class="series"><b>Part 1 of 2.</b> The typical section and its flutter. &nbsp;→&nbsp; <a href="../aeroservoelasticity/">Part 2: Taming flutter — aeroservoelasticity</a></p>
+
+<p>
+  In 1916 the tail of a Handley Page O/400 bomber started to shake violently in flight. The diagnosis, by Lanchester,
+  was the first recorded case of <em>flutter</em>: an oscillation that the structure does not dampen but that the airflow
+  <em>feeds</em>. Unlike a gust response, flutter needs no external excitation. Above a critical speed the slightest
+  disturbance grows exponentially until something breaks. Every aircraft, every wind-turbine blade and every long bridge
+  has to be shown to be free of it.
+</p>
+<p>
+  This article explains flutter on the smallest model that exhibits it: the <strong>typical section</strong>, a rigid airfoil
+  restrained by a vertical spring and a torsional spring. We add aerodynamics in three layers—steady, quasi-steady and
+  unsteady—and each layer teaches something. The text merges two short courses<d-footnote>C. Nam, Y. Kim and T. A. Weisshaar,
+  <i>Computational Aids in Aeroservoelastic Analysis Using MATLAB</i> (2001), and V. Gaucher, <i>Flutter analysis for unsteady
+  aerodynamics using the PK-method</i> (Politecnico di Milano). Their MATLAB programs were rewritten in Python and checked
+  against every number they print.</d-footnote>, and every number on this page comes from the companion Python notebooks.
+</p>
+
+<div class="fig l-page" id="fig-coalescence"></div>
+
+<h2>The typical section</h2>
+<p>
+  The airfoil has semi-chord $b$. It can plunge ($h$, positive downward) and pitch ($\alpha$, positive nose up) about an
+  elastic axis (EA) located $a\,b$ aft of mid-chord. Its centre of gravity sits $x_\alpha b$ aft of the EA. With kinetic
+  energy $T=\tfrac12 m\dot h^2+S_\alpha\dot h\dot\alpha+\tfrac12 I_\alpha\dot\alpha^2$ and strain energy
+  $U=\tfrac12K_hh^2+\tfrac12K_\alpha\alpha^2$, Lagrange's equations give
+</p>
+<d-math block>
+\begin{bmatrix}1&x_\alpha\\x_\alpha&r_\alpha^2\end{bmatrix}\begin{Bmatrix}h''/b\\\alpha''\end{Bmatrix}
++\begin{bmatrix}R^2&0\\0&r_\alpha^2\end{bmatrix}\begin{Bmatrix}h/b\\\alpha\end{Bmatrix}
+=\frac{1}{m b\,\omega_\alpha^2}\begin{Bmatrix}-L\\ M_{EA}/b\end{Bmatrix},
+</d-math>
+<p>
+  where primes are derivatives with respect to $\tau=\omega_\alpha t$. Four numbers describe the structure: the static
+  unbalance $x_\alpha$, the radius of gyration $r_\alpha$, the frequency ratio $R=\omega_h/\omega_\alpha$ and the
+  <strong>mass ratio</strong> $\mu=m/(\pi\rho b^2)$, the wing mass divided by the mass of air in the circle around the
+  chord. The airspeed appears as the <strong>reduced velocity</strong> $U=V/(b\omega_\alpha)$. Without air the two modes are
+  pure plunge ($\omega=\omega_h$) and pure pitch ($\omega=\omega_\alpha$) if $x_\alpha=0$. Any static unbalance couples them
+  through inertia and pushes their frequencies apart.
+</p>
+
+<h2>Steady aerodynamics: divergence and coalescence</h2>
+<p>
+  Start with the simplest possible air: the steady lift $L=q\,(2b)\,c_{l\alpha}\,\alpha$, acting at the quarter chord, a distance
+  $e\,b=(\tfrac12+a)b$ <em>ahead</em> of the elastic axis. In the equations it shows up as an extra stiffness:
+</p>
+<d-math block>
+\mathbf M_s\mathbf x''+\left(\mathbf K_s-U^2\mathbf K_a\right)\mathbf x=\mathbf 0,
+\qquad
+\mathbf K_a=\frac{c_{l\alpha}}{\pi\mu}\begin{bmatrix}0&-1\\0&e\end{bmatrix}.
+</d-math>
+<p>
+  This stiffness is <strong>not symmetric</strong>: pitch creates a plunge force, but plunge creates no pitch moment. That
+  asymmetry is the seed of flutter. With $\mathbf x=\mathbf X e^{p\tau}$ the characteristic equation is a quadratic in $p^2$,
+</p>
+<d-math block>
+A p^4+B p^2+C=0,\quad A=r_\alpha^2-x_\alpha^2,\quad B=r_\alpha^2(1+R^2)-U^2f(e+x_\alpha),\quad C=R^2\,(r_\alpha^2-U^2fe),
+</d-math>
+<p>
+  with $f=c_{l\alpha}/(\pi\mu)$. Two things can go wrong as $U$ grows:
+</p>
+<ul>
+  <li><strong>Divergence</strong> when $C=0$, i.e. $U_D^2=r_\alpha^2/(fe)$: the aerodynamic moment overcomes the torsional
+  spring and one root passes through zero. It is a static instability.</li>
+  <li><strong>Flutter</strong> when $B^2-4AC=0$: the two values of $p^2$ merge and then become complex conjugates, so one root
+  acquires a positive real part. This happens at a closed-form speed, the smallest positive root of a quadratic in $U^2$.</li>
+</ul>
+<p>
+  For the section of the p-k course ($\mu=10$, $x_\alpha=0.05$, $r_\alpha=0.5$, $R=0.5$, $a=0$) the formulas give
+  $U_D=1.581$ and $U_F=1.108$; the course quotes "around 1.1". The figure at the top of the page plays this out. As $U$ increases, the pitch
+  frequency drops because the aerodynamic moment softens the torsional spring. When it meets the plunge frequency, the two
+  roots collide on the imaginary axis and split: one stable, one unstable. This is <em>coalescence flutter</em>.
+</p>
+<p>
+  Try moving the centre of gravity forward ($x_\alpha&lt;0$): the coalescence disappears. In this model, steady flutter before
+  divergence exists only when the CG is aft of the elastic axis. That explains why mass balancing is the oldest flutter cure:
+  engines are hung ahead of the wing, and balance weights sit in the noses of control surfaces.
+</p>
+
+<figure class="l-body">
+  <img src="assets/figs/ch3_steady_flutter_vs_xa.png" alt="Steady flutter speed versus static unbalance" style="width:100%">
+  <figcaption>Steady flutter speed versus the static unbalance $x_\alpha$ (dashed: divergence). No flutter for $x_\alpha\le 0$.</figcaption>
+</figure>
+
+<h2>Where the energy comes from</h2>
+<p>
+  Flutter is a self-excited vibration, so energy must flow from the air into the structure. For a harmonic motion
+  $\mathbf x=\mathrm{Re}(\mathbf X e^{i\omega t})$ under a force $\mathbf F=\mathrm{Re}(\boldsymbol\Phi e^{i\omega t})$, the work
+  done in one cycle is
+</p>
+<d-math block>W=\oint \mathbf F\cdot \mathrm d\mathbf x=\pi\,\mathrm{Im}\!\left(\boldsymbol\Phi^{\mathsf T}\bar{\mathbf X}\right).</d-math>
+<p>
+  The steady lift is in phase with $\alpha$. If plunge and pitch move in phase, the lift does as much negative work as positive
+  work on the plunge, and $W=0$. Below the flutter speed the mode shapes are real, so the motion is in phase and nothing happens.
+  Above it they become complex. Plunge then runs ahead of pitch, the lift gains a component in phase with the plunge
+  <em>velocity</em>, and $W&gt;0$. For the example, the phase angle of $h/\alpha$ is $0^\circ$ at $0.9\,U_F$, $29^\circ$ at
+  $1.02\,U_F$ and $66^\circ$ at $1.1\,U_F$.
+</p>
+
+<div class="fig l-body-outset" id="fig-work"></div>
+
+<p class="keybox">
+  <b>The mechanism in one sentence.</b> One degree of freedom with steady aerodynamics cannot flutter, because the force is
+  in phase with the displacement. Two coupled degrees of freedom can: when a phase shift appears between them, the cycle
+  encloses an area, and that area is energy taken from the airflow.
+</p>
+
+<h2>Quasi-steady aerodynamics: a paradox</h2>
+<p>
+  Next, let the forces depend on velocities as well. Following the p-k course, keep the lift at the quarter chord but include the
+  vertical velocity of that point in the angle of attack: $\alpha_{\mathrm{eff}}=\alpha+(\dot h-e\,b\,\dot\alpha)/V$. This adds a
+  symmetric, positive semi-definite aerodynamic damping matrix, $U\,f\begin{bmatrix}1&-e\\-e&e^2\end{bmatrix}$. Common sense says
+  that damping helps. Yet the flutter speed of the example <em>drops</em>, from $1.108$ to $0.968$. A damping matrix that couples the
+  modes can destabilise a coalescence instability, a classical paradox of non-conservative systems.
+</p>
+<figure class="l-body">
+  <img src="assets/figs/ch3_quasisteady.png" alt="Quasi-steady root locus" style="width:100%">
+  <figcaption>Quasi-steady aerodynamics. Right: largest real part versus $U$. The dotted curve is Theodorsen's theory with $C(k)=1$,
+  another common "quasi-steady" model: for $a\ge0$ its pitch damping is $\propto -2a(\tfrac12-a)\le 0$, and it predicts an
+  instability at almost zero speed. The lag of the circulatory lift is what supplies pitch damping.</figcaption>
+</figure>
+
+<h2>Unsteady aerodynamics: the lift that lags</h2>
+<p>
+  A moving airfoil changes its circulation. By Kelvin's theorem, any change of bound circulation $\Gamma$ is shed at the trailing
+  edge as wake vorticity, $\mathrm d\Gamma/\mathrm dt=-V\gamma_w(b,t)$, which then travels downstream with the flow. The wake induces a
+  downwash on the airfoil and changes the lift: unsteady aerodynamics contains an internal feedback loop with a memory. The
+  relevant clock is the <strong>reduced frequency</strong> $k=\omega b/V$, the ratio between the time a fluid particle takes to
+  cross the semi-chord and the period of the motion. The wake wavelength is $2\pi b/k$.
+</p>
+<p>
+  Theodorsen (NACA TR 496, 1935) solved the harmonic problem for a flat plate. The loads split into two parts.
+  A <em>non-circulatory</em> part is apparent mass and pitch-rate terms, with no wake. A <em>circulatory</em> part is proportional
+  to the downwash at the three-quarter-chord point, $Q=V\alpha+\dot h+b(\tfrac12-a)\dot\alpha$, multiplied by the lift-deficiency
+  function:
+</p>
+<d-math block>
+L=\pi\rho b^2\left(\ddot h+V\dot\alpha-ba\ddot\alpha\right)+2\pi\rho V b\,C(k)\,Q,
+\qquad
+C(k)=\frac{H_1^{(2)}(k)}{H_1^{(2)}(k)+iH_0^{(2)}(k)}=F(k)+iG(k).
+</d-math>
+<p>
+  $C$ equals $1$ in steady flow and tends to $\tfrac12$ at high frequency. Its argument is negative, so the circulatory lift lags behind
+  the motion, by at most $15.1^\circ$ near $k=0.3$. The lag opens the lift loop of a pitching airfoil into an ellipse, and the area
+  of that ellipse is again the work exchanged with the flow.
+</p>
+
+<div class="fig l-page" id="fig-theodorsen"></div>
+
+<p>
+  R. T. Jones' rational approximation, $C(k)\approx 0.5+\frac{0.0075}{ik+0.0455}+\frac{0.10055}{ik+0.3}$, is accurate to 0.015.
+  Replace $ik$ by the non-dimensional Laplace variable $sb/V$ and it becomes a transfer function. Its step response is the
+  <em>Wagner function</em>: after a sudden change of incidence the lift starts at 50 % and needs tens of semi-chords of travel to
+  build up. Each pole of such an approximation is an aerodynamic lag state, and <a href="../aeroservoelasticity/">Part 2</a> builds
+  on exactly this idea.
+</p>
+
+<h2>Finding the flutter point: V-g and p-k</h2>
+<p>
+  Theodorsen's theory is exact only for <em>harmonic</em> motion, $s=i\omega$, while a flutter analysis needs the eigenvalues off
+  that axis. Moreover, the forces depend on $k$, so the eigenproblem is non-linear. There are two classical answers.
+</p>
+<p>
+  <strong>The V-g (k) method</strong> stays on the imaginary axis and adds an artificial structural damping, $\mathbf K\to(1+ig)\mathbf K$,
+  that makes harmonic motion possible at every speed:
+</p>
+<d-math block>
+\frac{1+ig}{\Omega^2}\,\mathbf K_s\mathbf X=\Big(\mathbf M_s+\tfrac{1}{\mu}\mathbf A(k)\Big)\mathbf X,
+\qquad \Omega=\frac{1}{\sqrt{\mathrm{Re}\,\lambda}},\quad g=\frac{\mathrm{Im}\,\lambda}{\mathrm{Re}\,\lambda},\quad U=\frac{\Omega}{k}.
+</d-math>
+<p>
+  For each $k$ this is a linear complex eigenproblem. Flutter is where $g$ crosses zero. Everywhere else, $g$ is only the damping that
+  <em>would be required</em>.
+</p>
+<p>
+  <strong>The p-k method</strong> (Hassig, 1971) looks for the true eigenvalue $p=\sigma+i\Omega$. At the current frequency it splits
+  the complex aerodynamics into a real stiffness and a real damping, which is exact on the imaginary axis:
+</p>
+<d-math block>
+C(k)\,\mathbf x \;\longrightarrow\; F(k)\,\mathbf x+\frac{G(k)}{\Omega}\,\mathbf x',\qquad k=\frac{\Omega}{U},
+</d-math>
+<p>
+  It then solves the resulting real eigenproblem and iterates on $\Omega$ until the root stops moving; this takes a handful of
+  iterations. The figure computes both methods live in your browser.
+</p>
+
+<div class="fig l-page" id="fig-vgpk"></div>
+
+<p>
+  For the book's section both methods give $U_F=1.991$ (book: 1.99), and the p-k plunge branch reaches zero frequency at
+  $U_D=2.501$ (book: "about 2.5"). For the p-k course's section the comparison of models is instructive:
+</p>
+<table class="summary-table">
+  <tr><th>Aerodynamic model</th><th>$U_F$</th></tr>
+  <tr><td>steady (closed form)</td><td>1.108</td></tr>
+  <tr><td>quasi-steady, quarter-chord downwash</td><td>0.968</td></tr>
+  <tr><td>unsteady, p-k as coded in the original course</td><td>1.413</td></tr>
+  <tr><td>unsteady, p-k with $C$ evaluated at $k=\Omega/U$</td><td><b>1.360</b></td></tr>
+  <tr><td>divergence (all models)</td><td>1.581</td></tr>
+</table>
+<p>
+  The original MATLAB code evaluates Theodorsen's function at the frequency $\Omega$ rather than at the reduced frequency
+  $\Omega/U$<d-footnote>The variable named <code>k</code> in the original program is <code>imag(s)</code>, which is a frequency.
+  The factors $G/\Omega$ are otherwise correct, so the error only shifts the result from 1.36 to 1.41.</d-footnote>. Its conclusion
+  survives: the unsteady model predicts a higher flutter speed than the steady one.
+</p>
+<figure class="l-page">
+  <img src="assets/figs/ch5_pk_gaucher.png" alt="p-k analysis" style="width:100%">
+  <figcaption>p-k analysis of the p-k course's section: root locus, frequencies, and damping $g$ (solid: consistent; dashed: as coded originally).</figcaption>
+</figure>
+
+<h2>Adding a control surface</h2>
+<p>
+  A trailing-edge flap hinged at $x=c\,b$ adds a third degree of freedom, $\beta$. Theodorsen's theory still applies; the integrals
+  over the flap produce geometric "T-functions" of $c$, and the loads take a compact matrix form,
+</p>
+<d-math block>
+\begin{Bmatrix}F/b\\M/b^2\\M_\beta/b^2\end{Bmatrix}=q\,\mathbf A(s')\,\mathbf x_s,\qquad
+\mathbf A(s')=2\left[C\,\mathbf R\mathbf S_1+s'C\,\mathbf R\mathbf S_2+s'^2\mathbf M_{nc}+s'\mathbf B_{nc}+\mathbf K_{nc}\right],\quad s'=ik.
+</d-math>
+<p>
+  It has a polynomial part (apparent mass, damping, stiffness) and a rank-one circulatory part, "effect $\mathbf R$ × $C(k)$ × cause
+  $\mathbf S$". For the book's example ($\omega_h=50$, $\omega_\alpha=100$, $\omega_\beta=300$ rad/s, $\mu=40$), the V-g method gives
+  flutter at 302 ft/s and 71 rad/s; the book quotes "about 300 ft/s". Lowering the flap frequency to 150 rad/s cuts the flutter speed to
+  162 ft/s. A soft or unbalanced control surface creates its own flutter mechanism, which is why actuators and hinges carry strict
+  stiffness requirements.
+</p>
+<figure class="l-body">
+  <img src="assets/figs/ch6_vg_3dof.png" alt="3-DOF V-g diagram" style="width:100%">
+  <figcaption>V-g diagram of the flapped section: frequency (left) and $g$ (right) versus airspeed.</figcaption>
+</figure>
+<p>
+  This matrix $\mathbf A(s')$ is where <a href="../aeroservoelasticity/">Part 2</a> starts. A control surface is also an
+  <em>actuator</em>, and if $\mathbf A$ can be written as a rational function of $s$, flutter becomes a problem of linear control.
+</p>
+
+</d-article>
+
+<d-appendix>
+  <h3>Companion material</h3>
+  <p>
+    Full course (62 pages, derivations, exercises): <a href="assets/Aeroelasticity_course.pdf">PDF notes</a> ·
+    complete package with LaTeX sources, notebooks and the <code>asetools</code> library: <a href="assets/Aeroelasticity_ASE_Python_course.zip">zip</a>.
+    Notebooks for this part:
+    <a href="assets/02_typical_section_steady.ipynb">02 typical section</a>,
+    <a href="assets/03_theodorsen.ipynb">03 Theodorsen</a>,
+    <a href="assets/04_vg_and_pk.ipynb">04 V-g and p-k</a>,
+    <a href="assets/05_flap_section.ipynb">05 flap section</a>
+    (they import <code>asetools</code> from the zip). Continued in <a href="../aeroservoelasticity/">Part 2</a>.
+  </p>
+  <h3>Further reading</h3>
+  <p>
+    The classical references are Theodorsen <d-cite key="theodorsen1935"></d-cite> and Bisplinghoff, Ashley and Halfman
+    <d-cite key="bah1955"></d-cite>. The p-k method is due to Hassig <d-cite key="hassig1971"></d-cite>. The two short courses this page
+    is built from are <d-cite key="nam2001,gaucher"></d-cite>.
+  </p>
+  <d-footnote-list></d-footnote-list>
+  <d-citation-list></d-citation-list>
+</d-appendix>
+
+<d-bibliography>
+<script type="text/bibtex">
+@techreport{theodorsen1935,
+  title       = {General Theory of Aerodynamic Instability and the Mechanism of Flutter},
+  author      = {Theodorsen, Theodore},
+  institution = {NACA},
+  number      = {Report 496},
+  year        = {1935}
+}
+@book{bah1955,
+  title     = {Aeroelasticity},
+  author    = {Bisplinghoff, Raymond L. and Ashley, Holt and Halfman, Robert L.},
+  publisher = {Addison-Wesley},
+  year      = {1955}
+}
+@article{hassig1971,
+  title   = {An Approximate True Damping Solution of the Flutter Equation by Determinant Iteration},
+  author  = {Hassig, Hermann J.},
+  journal = {Journal of Aircraft},
+  volume  = {8},
+  number  = {11},
+  pages   = {885--889},
+  year    = {1971}
+}
+@book{nam2001,
+  title     = {Computational Aids in Aeroservoelastic Analysis Using MATLAB},
+  author    = {Nam, Changho and Kim, Youdan and Weisshaar, Terrence A.},
+  year      = {2001}
+}
+@misc{gaucher,
+  title        = {Aeroelasticity: Flutter Analysis for Unsteady Aerodynamics Using PK-Method},
+  author       = {Gaucher, Valentin},
+  howpublished = {Politecnico di Milano}
+}
+</script>
+</d-bibliography>
+
+<script src="data.js"></script>
+<script src="figures.js"></script>
+</body>
+</html>

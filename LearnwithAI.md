@@ -263,3 +263,39 @@ One cantilever, two elements, every step of the method, reproduced in six Python
 </div>
 
 </div>
+
+<div class="box box--wide box--thumb" markdown="1">
+
+<a class="thumb" href="/flutter-typical-section/" tabindex="-1" aria-hidden="true"><img src="/assets/images/thumb-flutter-typical-section.webp" alt="Figure from: Why Wings Flutter" loading="lazy"></a>
+
+<div class="box__text" markdown="1">
+
+### [Why Wings Flutter (DRAFT)](/flutter-typical-section/)
+* **Authors:** Joseph Morlier and Claude
+* **Published:** December 2026
+
+**Summary:**
+Part 1 of 2 — A rigid airfoil on two springs already contains everything: divergence, coalescence, a phase shift that pumps energy out of the airflow, and a lift that lags behind the motion. Steady, quasi-steady and Theodorsen aerodynamics, the V-g and p-k methods computed live in your browser, and a section with a flap.
+
+
+</div>
+
+</div>
+
+<div class="box box--wide box--thumb" markdown="1">
+
+<a class="thumb" href="/aeroservoelasticity/" tabindex="-1" aria-hidden="true"><img src="/assets/images/thumb-aeroservoelasticity.webp" alt="Figure from: Taming Flutter" loading="lazy"></a>
+
+<div class="box__text" markdown="1">
+
+### [Taming Flutter (DRAFT)](/aeroservoelasticity/)
+* **Authors:** Joseph Morlier and Claude
+* **Published:** December 2026
+
+**Summary:**
+Part 2 of 2 — Aeroservoelasticity: rational function approximations, LQR flutter suppression of a flapped section, a live discrete-vortex wake, a composite box-beam wing with two control surfaces, and a plate wing that suppresses its own flutter with piezoelectric patches. Companion PDF course and Python notebooks.
+
+
+</div>
+
+</div>

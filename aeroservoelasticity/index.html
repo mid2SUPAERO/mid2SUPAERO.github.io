@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Taming Flutter</title>
+  <!-- Distill template (https://github.com/distillpub/template, Apache-2.0), built locally.
+       To use the hosted copy instead: <script src="https://distill.pub/template.v2.js"></script> -->
+  <script src="template.v2.js"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<d-front-matter>
+  <script type="text/json">{
+  "title": "Taming Flutter",
+  "description": "Part 2 of 2. Aeroservoelasticity: rational function approximations, LQR flutter suppression, a discrete-vortex time-domain model, a composite box-beam wing with control surfaces and a piezoelectric plate wing.",
+  "published": "December 14, 2026",
+  "authors": [
+    {
+      "author": "Joseph Morlier",
+      "authorURL": "https://mid2supaero.github.io",
+      "affiliations": [{"name": "ISAE-SUPAERO, University of Toulouse", "url": "https://www.isae-supaero.fr"}]
+    },
+    {
+      "author": "Claude",
+      "authorURL": "https://www.anthropic.com",
+      "affiliations": [{"name": "Anthropic", "url": "https://www.anthropic.com"}]
+    }
+  ],
+  "katex": { "delimiters": [ {"left": "$", "right": "$", "display": false}, {"left": "$$", "right": "$$", "display": true} ] }
+  }</script>
+</d-front-matter>
+
+<d-title>
+  <h1>Taming Flutter</h1>
+  <p>Part 2 of 2 — Once the aerodynamics is written as a rational function of the Laplace variable, a flutter problem becomes a linear control problem. Rational approximations, LQR and output feedback, aerodynamic eigenmodes, a composite wing with control surfaces, and a plate that bends with electricity.</p>
+</d-title>
+
+<d-byline></d-byline>
+
+<d-article>
+
+<p class="series"><b>Part 2 of 2.</b> Aeroservoelasticity. &nbsp;←&nbsp; <a href="../flutter-typical-section/">Part 1: Why wings flutter — the typical section</a></p>
+
+<p>
+  <a href="../flutter-typical-section/">Part 1</a> ended with a flapped airfoil whose loads are a matrix function
+  $\mathbf A(ik)$ of the reduced frequency. A flap is also an <em>actuator</em>. If we can measure the motion and move the flap
+  in the right way, the airflow that feeds flutter can be turned against it. This is <strong>aeroservoelasticity</strong> (ASE):
+  inertia, elasticity, aerodynamics and a control system in one loop. Two developments of the 1970s made ASE design routine.
+  First, the aerodynamics, known only for harmonic motion, was approximated by rational functions of the Laplace variable. Second,
+  modern state-space control was applied to the result. This page follows that path from a 3-degree-of-freedom section to a composite
+  wing and a piezoelectric plate.
+</p>
+
+<div class="fig l-page" id="fig-lqr"></div>
+
+<h2>From frequency tables to a state space</h2>
+<p>
+  Control design, time simulation and gust analysis all need $\dot{\mathbf x}=\mathbf A\mathbf x+\mathbf B\mathbf u$ with constant
+  real matrices. Roger's idea<d-cite key="roger1977"></d-cite> is to fit the tabulated aerodynamics with a rational function of the
+  non-dimensional Laplace variable $s'=sb/V$:
+</p>
+<d-math block>
+\mathbf A(s')\approx\mathbf P_0+\mathbf P_1s'+\mathbf P_2s'^2+\sum_{j=1}^{N}\frac{s'}{s'+\gamma_j}\,\mathbf P_{j+2}.
+</d-math>
+<p>
+  $\mathbf P_0,\mathbf P_1,\mathbf P_2$ are quasi-steady stiffness, damping and apparent mass. Each <em>lag term</em> is a
+  first-order high-pass filter with pole $-\gamma_j$, the same building block as the Wagner function of Part 1. For fixed $\gamma$'s
+  the problem is <em>linear</em> in the unknown matrices. Stacking real and imaginary parts over the tabulated reduced frequencies
+  gives an ordinary least-squares problem, solved entry by entry. The figure fits Theodorsen's function itself; move the poles and
+  watch the error.
+</p>
+
+<div class="fig l-page" id="fig-rfa"></div>
+
+<p>
+  Each lag becomes a vector of <strong>aerodynamic states</strong>, $\mathbf x_{aj}=\frac{s'}{s'+\gamma_j}\mathbf x_s$, that is
+  $\dot{\mathbf x}_{aj}=\dot{\mathbf x}_s-\frac{V}{b}\gamma_j\mathbf x_{aj}$. The $s'$ and $s'^2$ terms turn into an aerodynamic damping
+  and an added mass:
+</p>
+<d-math block>
+\Big(\mathbf M-q\tfrac{b^2}{V^2}\mathbf P_2\Big)\ddot{\mathbf x}_s+\Big(\mathbf B-q\tfrac{b}{V}\mathbf P_1\Big)\dot{\mathbf x}_s+\big(\mathbf K-q\mathbf P_0\big)\mathbf x_s
+=q\sum_j\mathbf P_{j+2}\,\mathbf x_{aj}+\mathbf g\,\beta_c .
+</d-math>
+<p>
+  For the flapped section of the book (3 DOFs, 4 lags) the state has 18 components: displacements, velocities and 12 aerodynamic
+  states. The input is the commanded flap angle $\beta_c$, which acts through the flap spring. Sweeping the airspeed and computing
+  eigenvalues gives flutter at 303 ft/s and 70.7 rad/s. The frequency-domain V-g analysis gives 302 ft/s and 71 rad/s; the book
+  quotes "about 300 ft/s".
+</p>
+<figure class="l-page">
+  <img src="assets/figs/ch7_roger_fit.png" alt="Roger fit of the 3x3 Theodorsen matrix" style="width:100%">
+  <figcaption>Roger fit (dashed) of the nine entries of the flapped-section matrix $\mathbf A(ik)$ (solid, dots = fitted data). Relative error 0.6 %.</figcaption>
+</figure>
+<p>
+  <b>A small detective story.</b> At 320 ft/s the book prints the open-loop eigenvalues $-14.3870\pm339.6737i$, $5.0715\pm70.9743i$
+  and $-25.5913\pm74.9236i$. Our model with the hinge at $c=0.6$, as stated in the text, is close but not identical. With $c=0.5$, the value in
+  the book's own <code>close3.m</code> listing, every printed digit is reproduced. Matching a published number exactly
+  validates the whole chain at once: aerodynamic matrices, fit, state-space assembly and eigensolver.
+</p>
+
+<h2>Flutter suppression with LQR</h2>
+<p>
+  The book picks a design speed of 320 ft/s, above the open-loop flutter speed, so the controller must stabilise an unstable plant.
+  The linear quadratic regulator finds $u=-\mathbf K\mathbf x$ minimising $\tfrac12\int(\mathbf x^{\mathsf T}\mathbf Q\mathbf x+Ru^2)\,dt$,
+  with $\mathbf K=R^{-1}\mathbf B^{\mathsf T}\mathbf P$ and $\mathbf P$ the solution of the algebraic Riccati equation
+</p>
+<d-math block>\mathbf A^{\mathsf T}\mathbf P+\mathbf P\mathbf A-\mathbf P\mathbf B R^{-1}\mathbf B^{\mathsf T}\mathbf P+\mathbf Q=\mathbf 0 .</d-math>
+<p>
+  With the book's weights ($\mathbf Q$ on plunge, pitch and their rates, scaled by $10^{-4}$; $R=0.1$), the unstable root
+  $5.0715\pm70.9743i$ moves to $-5.1270\pm73.0405i$. The other two closed-loop pairs, $-107.2088\pm314.2080i$ and
+  $-49.1710\pm64.1661i$, are also identical to the book. The flap command stays below 5°, as the top figure shows.
+</p>
+<p class="keybox">
+  <b>A fixed gain is not a flutter-suppression system.</b> Slide the airspeed in the top figure. The gain designed for 320 ft/s
+  is stable from 275 to 365 ft/s and from 55 to 215 ft/s. It is <em>unstable</em> between 220 and 270 ft/s, below the open-loop
+  flutter speed, and again above 370 ft/s. Real systems schedule the gain with dynamic pressure or are designed for robustness over
+  the whole envelope.
+</p>
+<p>
+  The LQR gain also multiplies all 18 states, including the 12 aerodynamic states, which cannot be measured. A practical alternative
+  is <strong>optimal static output feedback</strong>, $u=-\mathbf K_y\mathbf y$, computed with the Levine–Athans conditions and the
+  Moerder–Calise iteration<d-cite key="moerder1985"></d-cite>. It needs only the 6 measurable signals $h,\alpha,\beta$ and their rates.
+  Starting from the truncated LQR gain, it moves the critical root to $-5.0\pm72.9i$, essentially the LQR performance.
+</p>
+
+<h2>Aerodynamics in the time domain: watching the wake</h2>
+<p>
+  Rational approximations need a fit and add states for every column of $\mathbf A$. An alternative is to model the vorticity directly
+  in time. Split the plate into $M$ panels, each with a point vortex at its quarter point and a no-penetration condition at its
+  three-quarter point (this "1/4–3/4 rule" gives exactly $c_{l\alpha}=2\pi$). At every time step, Kelvin's theorem says that any change
+  of bound circulation is shed into the first wake element, and the wake moves one element downstream. The simulation below runs
+  that model in your browser.
+</p>
+
+<div class="fig l-page" id="fig-wake"></div>
+
+<p>
+  Written as matrices, the wake obeys $\boldsymbol\Gamma_2^{n+1}=\mathbf A_d\boldsymbol\Gamma_2^{n}$ with $\Delta t=\Delta x/V$.
+  The continuous-time model is the matrix logarithm,
+  $\dot{\boldsymbol\Gamma}_2=\frac{V}{\Delta x}\ln(\mathbf A_d)\,\boldsymbol\Gamma_2+\mathbf G_{in}\dot{\mathbf W}$, computed by
+  eigendecomposition: each eigenvalue maps as $\lambda=\ln\tilde\lambda$. All discrete eigenvalues lie inside the unit circle, so all
+  continuous ones lie in the left half-plane. <em>Shedding vorticity is a dissipative process.</em>
+</p>
+<figure class="l-body">
+  <img src="assets/figs/ch9_aero_eigs.png" alt="Aerodynamic eigenvalues" style="width:100%">
+  <figcaption>Eigenvalues of the wake dynamics (10 panels, 100 wake elements over 10 chords): discrete time and continuous time.</figcaption>
+</figure>
+<p>
+  Coupled to the typical section, this gives a 104-state descriptor model, $\mathbf E\mathbf z'=\mathbf A\mathbf z$. It predicts
+  flutter at $U_F=2.015$, against $1.991$ for Theodorsen and "about 2.0" in the book. The key step is <strong>modal
+  reduction</strong><d-cite key="hall1994"></d-cite>. Keep the 20 aerodynamic eigenmodes closest to the origin, in real canonical form,
+  and add a <em>static correction</em>: the quasi-static response of the discarded fast modes, the aerodynamic counterpart of the
+  mode-acceleration method in structural dynamics. The 24-state model gives $U_F=2.015$, with real matrices and no curve fitting. With
+  only 2 modes the error is 4 % without the correction and 2 % with it.
+</p>
+<figure class="l-body">
+  <img src="assets/figs/ch9_flutter.png" alt="Eigen-formulation flutter" style="width:100%">
+  <figcaption>Damping and frequency versus reduced velocity: reduced-order model (dots), full order (lines), V-g $g$ (dotted; not a true damping).</figcaption>
+</figure>
+
+<h2>A composite wing with two control surfaces</h2>
+<p>
+  The book's wing has a swept (25°), tapered (0.8) planform with area 1800 in² and aspect ratio 2.48. It is built as a box beam whose
+  covers are composite laminates $[-90/45/-45/-40/45/-45/-90]$. Laminate theory gives the bending stiffness matrix $\mathbf D$. Assuming
+  rigid chordwise sections, the box carries a bending moment $M$ and a torque $T$:
+</p>
+<d-math block>
+\begin{Bmatrix}M\\T\end{Bmatrix}=\begin{bmatrix}EI&-K\\-K&GJ\end{bmatrix}\begin{Bmatrix}h''\\\alpha'\end{Bmatrix},
+\qquad EI=cD_{22},\quad GJ=4cD_{66},\quad K=2cD_{26}.
+</d-math>
+<p>
+  The off-diagonal $K$ does not exist in a metal beam: <strong>bending the wing twists it</strong>. Its sign is set by the ply angles,
+  which is the essence of aeroelastic tailoring<d-cite key="weisshaar1981"></d-cite>. The beam element uses shape functions that solve the
+  coupled static equations exactly. The twist functions contain $g=K/GJ$, for example $\varphi_1=6g(-y/l^2+y^2/l^3)$, and numerical
+  integration reproduces the book's closed-form stiffness.
+</p>
+
+<div class="fig l-page" id="fig-wing"></div>
+
+<p>
+  The book's aerodynamics come from a Doublet-Lattice program that is not distributed. We rebuilt them with <em>modified strip
+  theory</em><d-cite key="yates1958"></d-cite>. Each strip normal to the mid-chord is a flapped Theodorsen section seeing $V\cos\Lambda$.
+  A bending-slope incidence $\tan\Lambda\,\partial h/\partial y$ makes a swept-back wing wash out its tip as it bends up, and the gust
+  acts through the Sears function. Roger's fit with 4 lags, the third-order flap actuators and a Dryden gust filter complete the
+  model: 6 modal displacements + 6 velocities + 24 aerodynamic + 6 actuator + 3 gust = <b>45 states</b>, as in the book.
+</p>
+<figure class="l-page">
+  <img src="assets/figs/ch10_flutter.png" alt="Wing p-k flutter" style="width:100%">
+  <figcaption>p-k analysis of the composite wing: the second, torsion-dominated mode flutters at 235 ft/s and 25.5 Hz. The 45-state model gives 233.5 ft/s.</figcaption>
+</figure>
+<p>
+  Our structural data are reconstructed and our aerodynamics are strip theory, so our flutter speed is not the book's (1850 ft/s with
+  the DLM). The mechanism is the same: the second mode flutters. Two independent solutions, frequency-domain p-k and the time-domain
+  state space, agree to 1 %.
+</p>
+<p>
+  <b>Pole placement by output feedback.</b> At $V_D=1.1V_F$ we look for a $2\times12$ gain, from modal displacements and velocities to
+  the two flap commands. Its closed-loop eigenvalues are assigned by a homotopy with minimum-norm Newton corrections, using the
+  eigenvalue sensitivity $\partial\lambda_i/\partial K_{jk}=-(\boldsymbol\psi_i^{\mathsf T}\mathbf B)_j(\mathbf C\boldsymbol\phi_i)_k$.
+  Following the book, the first mode's real part is multiplied by 1.1 and the unstable mode is reflected and multiplied by 1.4
+  ($+4.71\to-6.59$).
+</p>
+<p class="keybox">
+  <b>Look at the whole spectrum.</b> The book also pins modes 3–6 at their open-loop values. In our model that forces large gains, and an
+  <em>unassigned</em> aerodynamic-lag root becomes unstable, even though every assigned eigenvalue sits exactly where it was asked to.
+  Assigning only the two modes that must move gives gains below 0.025 and a stable closed loop.
+</p>
+<figure class="l-body">
+  <img src="assets/figs/ch10_rms.png" alt="Gust RMS" style="width:100%">
+  <figcaption>RMS modal response to a unit-RMS Dryden gust (Lyapunov equation), open and closed loop. The open-loop RMS blows up at flutter; the closed loop stays finite beyond it.</figcaption>
+</figure>
+
+<h2>A plate that bends with electricity</h2>
+<p>
+  Piezoelectric patches strain when a voltage is applied. In the laminate equations the induced strain
+  $\Lambda=\{d_{31},d_{32},0\}\,V/t_p$ enters exactly like a thermal strain. Identical patches on both faces, driven with opposite
+  fields, produce a pure bending moment<d-cite key="crawley1987"></d-cite>:
+</p>
+<d-math block>
+\{M_\Lambda\}=\mathbf Q_p\{d_{31},d_{32},0\}\frac{V}{t_p}\left[\Big(\tfrac{t_s}{2}+t_p\Big)^2-\Big(\tfrac{t_s}{2}\Big)^2\right],
+\qquad \mathbf F_p=\iint_{A_p}\boldsymbol\kappa^{\mathsf T}\{M_\Lambda\}\,dA .
+</d-math>
+<p>
+  The plate-wing is discretised by Rayleigh–Ritz with products of beam functions: free–free chordwise, clamped–free spanwise. Its
+  first frequencies, 35.1, 124.6 and 222.2 Hz, match the book's 34.9, 122.3 and 220.8 Hz.
+</p>
+
+<div class="fig l-page" id="fig-plate"></div>
+
+<p>
+  Plate modes <em>camber</em> the section, so the aerodynamics need chordwise resolution. We use a strip-wise unsteady vortex lattice with
+  an analytic harmonic wake, which reproduces Theodorsen for a rigid strip. To keep the model small we fit it with Karpel's
+  <strong>Minimum-State</strong> method<d-cite key="karpel1982"></d-cite>:
+</p>
+<d-math block>\mathbf A(\bar s)\approx\mathbf A_0+\mathbf A_1\bar s+\mathbf A_2\bar s^2+\mathbf D(\bar s\mathbf I-\mathbf R)^{-1}\mathbf E\,\bar s .</d-math>
+<p>
+  All columns share the same lag dynamics $\mathbf R$, so only 6 aerodynamic states are needed, against 24 for Roger. The fit is
+  bilinear and is solved by alternating two linear least-squares problems: fix $\mathbf E$ and solve for $(\mathbf A_i,\mathbf D)$, then
+  fix $\mathbf D$ and solve for $(\mathbf A_i,\mathbf E)$. The 18-state model reaches 1.0 % error, against 1.5 % for the 24-lag-state
+  Roger fit.
+</p>
+<figure class="l-body">
+  <img src="assets/figs/ch11_ms.png" alt="Minimum-State fit" style="width:100%">
+  <figcaption>Minimum-State fit: convergence of the alternating least squares, and one entry of the generalised aerodynamic matrix.</figcaption>
+</figure>
+<p>
+  The open-loop plate flutters in its torsion mode, the book's mode 2, at 200 ft/s; strip theory lacks 3-D relief, and the book's DLM
+  gives 620 ft/s. At $1.3V_F$ we design an optimal output feedback from the modal displacements and velocities to the four voltages. The
+  starting point is the full-state LQR gain with the book's weights ($\mathbf Q=500\mathbf I$, $\mathbf R=\mathbf I$), projected on the
+  outputs; it happens to stabilise the plant. Moerder–Calise iterations then lower the cost by 11 %. The flutter root moves from
+  $71\pm480i$ to $-172\pm477i$. The closed loop stays stable up to 730 ft/s, 3.65 times the open-loop flutter speed, with no control
+  surface at all.
+</p>
+<figure class="l-body">
+  <img src="assets/figs/ch11_closed_loop.png" alt="Plate closed loop" style="width:100%">
+  <figcaption>Open- and closed-loop roots of the plate-wing versus airspeed; right: largest real part.</figcaption>
+</figure>
+<p>
+  A word on volts. Modal coordinates are scaled to 1 inch of peak deflection, so the gains are in volts per inch, up to
+  $4.7\times10^4$. A 0.01 in torsional deflection asks for about 470 V, the order of what thin PZT patches can take. Saturation is a
+  real design constraint, and a natural next step is to optimise patch location and size against the control cost $J$.
+</p>
+
+<h2>What we learned</h2>
+<ul>
+  <li>Flutter is an eigenvalue problem; aeroservoelasticity makes it a <em>linear control</em> problem once the aerodynamics are rational in $s$.</li>
+  <li>Each aerodynamic pole is a lag state. Roger spends states per column; Minimum-State shares them; aerodynamic eigenmodes avoid fitting altogether.</li>
+  <li>A controller designed at one speed must be checked at all speeds, and every eigenvalue must be checked, not only the assigned ones.</li>
+  <li>Composite coupling and piezoelectric actuation turn the structure itself into a design variable for flutter.</li>
+</ul>
+
+</d-article>
+
+<d-appendix>
+  <h3>Companion material</h3>
+  <p>
+    Full course (62 pages): <a href="../flutter-typical-section/assets/Aeroelasticity_course.pdf">PDF notes</a> ·
+    complete package (LaTeX, notebooks, <code>asetools</code>): <a href="../flutter-typical-section/assets/Aeroelasticity_ASE_Python_course.zip">zip</a>.
+    Notebooks for this part:
+    <a href="assets/06_rfa_state_space.ipynb">06 RFA and state space</a>,
+    <a href="assets/07_flutter_suppression_lqr.ipynb">07 LQR</a>,
+    <a href="assets/08_vortex_eigen_formulation.ipynb">08 vortex eigen-formulation</a>,
+    <a href="assets/09_composite_wing_ase.ipynb">09 composite wing</a>,
+    <a href="assets/10_piezo_plate_wing.ipynb">10 piezo plate</a>.
+    Back to <a href="../flutter-typical-section/">Part 1</a>.
+  </p>
+  <h3>Honest differences with the originals</h3>
+  <p>
+    The composite wing and the plate wing use rebuilt aerodynamics (strip theory, strip vortex lattice) instead of the book's Doublet-Lattice
+    executable, and three wing parameters (box width, radius of gyration, non-structural mass scale) were chosen to give realistic
+    frequencies. Their flutter speeds therefore differ from the book; everything else on this page reproduces the published numbers.
+  </p>
+  <h3>Further reading</h3>
+  <p>
+    The source course is <d-cite key="nam2001"></d-cite>. Roger's approximation <d-cite key="roger1977"></d-cite>, the Minimum-State method
+    <d-cite key="karpel1982"></d-cite>, optimal output feedback <d-cite key="levine1970,moerder1985"></d-cite>, aerodynamic eigenmodes
+    <d-cite key="hall1994"></d-cite>, tailoring <d-cite key="weisshaar1981"></d-cite> and piezoelectric actuation <d-cite key="crawley1987"></d-cite>.
+  </p>
+  <d-footnote-list></d-footnote-list>
+  <d-citation-list></d-citation-list>
+</d-appendix>
+
+<d-bibliography>
+<script type="text/bibtex">
+@book{nam2001,
+  title  = {Computational Aids in Aeroservoelastic Analysis Using MATLAB},
+  author = {Nam, Changho and Kim, Youdan and Weisshaar, Terrence A.},
+  year   = {2001}
+}
+@inproceedings{roger1977,
+  title     = {Airplane Math Modeling Methods for Active Control Design},
+  author    = {Roger, Kenneth L.},
+  booktitle = {AGARD CP-228},
+  year      = {1977}
+}
+@article{karpel1982,
+  title   = {Design for Active Flutter Suppression and Gust Alleviation Using State-Space Aeroelastic Modeling},
+  author  = {Karpel, Mordechay},
+  journal = {Journal of Aircraft},
+  volume  = {19},
+  number  = {3},
+  pages   = {221--227},
+  year    = {1982}
+}
+@article{levine1970,
+  title   = {On the Determination of the Optimal Constant Output Feedback Gains for Linear Multivariable Systems},
+  author  = {Levine, William S. and Athans, Michael},
+  journal = {IEEE Transactions on Automatic Control},
+  volume  = {15},
+  number  = {1},
+  pages   = {44--48},
+  year    = {1970}
+}
+@article{moerder1985,
+  title   = {Convergence of a Numerical Algorithm for Calculating Optimal Output Feedback Gains},
+  author  = {Moerder, Daniel D. and Calise, Anthony J.},
+  journal = {IEEE Transactions on Automatic Control},
+  volume  = {30},
+  number  = {9},
+  pages   = {900--903},
+  year    = {1985}
+}
+@article{hall1994,
+  title   = {Eigenanalysis of Unsteady Flows About Airfoils, Cascades, and Wings},
+  author  = {Hall, Kenneth C.},
+  journal = {AIAA Journal},
+  volume  = {32},
+  number  = {12},
+  pages   = {2426--2432},
+  year    = {1994}
+}
+@techreport{yates1958,
+  title       = {Calculation of Flutter Characteristics for Finite-Span Swept or Unswept Wings at Subsonic and Supersonic Speeds by a Modified Strip Analysis},
+  author      = {Yates, E. Carson},
+  institution = {NACA},
+  number      = {RM L57L10},
+  year        = {1958}
+}
+@article{weisshaar1981,
+  title   = {Aeroelastic Tailoring of Forward Swept Composite Wings},
+  author  = {Weisshaar, Terrence A.},
+  journal = {Journal of Aircraft},
+  volume  = {18},
+  number  = {8},
+  pages   = {669--676},
+  year    = {1981}
+}
+@article{crawley1987,
+  title   = {Use of Piezoelectric Actuators as Elements of Intelligent Structures},
+  author  = {Crawley, Edward F. and de Luis, Javier},
+  journal = {AIAA Journal},
+  volume  = {25},
+  number  = {10},
+  pages   = {1373--1385},
+  year    = {1987}
+}
+</script>
+</d-bibliography>
+
+<script src="data.js"></script>
+<script src="fl-core.js"></script>
+<script src="figures.js"></script>
+</body>
+</html>
