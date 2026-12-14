@@ -24,6 +24,7 @@ permalink: /LearnwithAI.html
   <a class="linktile" href="https://hse95.github.io/nodal/"><span class="n">11</span><strong>Nodal</strong><em>hse95.github.io</em></a>
   <a class="linktile" href="https://dchelidze.github.io/vibrations-tutorials/"><span class="n">12</span><strong>Vibrations tutorials</strong><em>dchelidze.github.io</em></a>
   <a class="linktile" href="https://www.structuralengineeringsimplified.com/dynamics/toc"><span class="n">13</span><strong>dynamics</strong><em>structuralengineeringsimplified.com</em></a>
+  <a class="linktile" href="https://jalam1001.github.io/mechanical-vibrations/index.html#contents"><span class="n">13</span><strong>dynamics</strong><em>mechanical-vibrations</em></a>
 </div>
 
 
