@@ -7,7 +7,7 @@ permalink: /teaching.html
 <p class="lead">Courses and teaching material at ISAE-SUPAERO covering aerospace structures/materials, optimization, ecodesign, multidisciplinary design optimization, and AI/machine learning for engineers.</p>
 
 
-### [Mini Nastran](/bdf-solver/)
+### [Mini Nastran](/bdf-solver3/)
 * **Authors:** Joseph Morlier and Claude
 * **Published:** December 2026
 
