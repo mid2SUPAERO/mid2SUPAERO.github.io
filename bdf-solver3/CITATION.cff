@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use this software in teaching material or a publication, please cite it as below."
 title: "BDF solver: Nastran bar models in the browser"
-version: 3.0.0
+version: 3.0.1
 date-released: 2026-12-11
 license: MIT
 repository-code: "https://github.com/mid2supaero/bdf-solver"

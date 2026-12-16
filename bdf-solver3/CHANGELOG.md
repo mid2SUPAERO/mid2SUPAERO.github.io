@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.0.1 – 2026-12-16
+
+- **SOL 105 decks without `ANALYSIS =`**: the subcase that has its own `METHOD` (or `STATSUB`) is now the buckling
+  subcase, as in Nastran; before, it was solved as a second static subcase and the buckling results were missing.
+  If `METHOD` is given above the subcases, the last subcase (without its own `LOAD`) is the buckling one. Without
+  `STATSUB`, a buckling subcase uses the static subcase just before it. Same fix in pycofe 2.1.1.
+- 3D view: when the shown shape moves along the line of sight (e.g. a buckling mode out of the plane of the static
+  load), the camera turns to an isometric view.
+
 ## 3.0.0 – 2026-12-11
 
 New architecture, after [BinView](https://github.com/polynomialconsultant/binview).

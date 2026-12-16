@@ -139,6 +139,9 @@ for (const [key, ref] of Object.entries(NAS)) {
   check("Missing axial support: mechanism found and located", !m.ok && msg && /mechanism 1 moves grid \d+ T1/.test(msg.text), msg ? msg.text.slice(0, 80) : "");
   const p = E.run("GRID,1,,0.,0.,0.\nGRID,2,,1.,0.,0.\nCBAR,1,9,1,2,0.,1.,0.\nMAT1,1,1.");
   check("Missing property reported", !p.ok && p.messages.some((x) => /property 9/.test(x.text)));
+  // SOL 105 without ANALYSIS: the subcase with METHOD is the buckling one (user deck, Dec 2026)
+  const eb = E.run("SOL 105\nCEND\nspc=100\nSUBCASE 1\nLOAD=200\nSUBCASE 2\nMETHOD=300\nBEGIN BULK\nEIGRL,300,0.,,3\nGRID,11,,0.\nGRID,12,,100.\nCBEAM,21,30,11,12,0.,1.\nPBEAM,30,40,0.187,3.9-3,2.1-3,,4.7-3\nMAT1,40,3+7,,.3\nSPC1,100,1234,11\nSPC1,100,23,12\nFORCE,200,12,,10.,-1.\nENDDATA\n");
+  check("SOL 105: subcase with METHOD is buckling, λ1 = 12 E I2 / (L² P) for one element", eb.ok && eb.subcases[1].analysis === "BUCK" && Math.abs(eb.subcases[1].eigen[0].eigenvalue - 7.56) < 1e-9, eb.subcases.map((x) => x.analysis).join(" "));
   check("Nastran short exponent 2.7-9 and 7.+4", E.toReal("2.7-9") === 2.7e-9 && E.toReal("7.+4") === 7e4);
 }
 

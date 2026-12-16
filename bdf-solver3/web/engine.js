@@ -17,7 +17,7 @@
 const BDFEngine = (() => {
   "use strict";
   const LA = (typeof BDFLinalg !== "undefined") ? BDFLinalg : require("./linalg.js");
-  const VERSION = "3.0.0";
+  const VERSION = "3.0.1";
   const COMP = ["T1", "T2", "T3", "R1", "R2", "R3"];
 
   class BdfError extends Error {}
@@ -215,11 +215,12 @@ const BDFEngine = (() => {
       else if (["LABEL", "SUBTITLE", "TITLE"].includes(k)) cur.values[k] = v;
     }
     if (!subs.length) subs.push(new Subcase(1));
+    const own = new Map(subs.map((sc) => [sc, new Set(Object.keys(sc.values))]));
     for (const sc of subs) {
       for (const k of SC_KEYS) if (!(k in sc.values) && k in glob.values) sc.values[k] = glob.values[k];
       if (!("ANALYSIS" in sc.values)) {
         let def = ANALYSIS_OF_SOL[sol || 101] || "STATICS";
-        if (def === "BUCK") def = "STATSUB" in sc.values ? "BUCK" : "STATICS";
+        if (def === "BUCK") def = own.get(sc).has("METHOD") || own.get(sc).has("STATSUB") ? "BUCK" : "STATICS";   // SOL 105: the subcase with its own METHOD buckles
         sc.values.ANALYSIS = def;
       }
       const a = sc.values.ANALYSIS;
@@ -228,6 +229,9 @@ const BDFEngine = (() => {
       else if (a.startsWith("BUCK")) sc.values.ANALYSIS = "BUCK";
       else { msgs.warn(`Subcase ${sc.id}: ANALYSIS = ${a} not supported, run as STATICS.`); sc.values.ANALYSIS = "STATICS"; }
     }
+    const last = subs[subs.length - 1];
+    if (sol === 105 && subs.length >= 2 && !subs.some((s) => s.get("ANALYSIS") === "BUCK") && last.get("METHOD") != null && !own.get(last).has("ANALYSIS") && !own.get(last).has("LOAD"))
+      last.values.ANALYSIS = "BUCK";          // METHOD given above the subcases: the last one is the buckling subcase
     if (sol === 105 && !subs.some((s) => s.get("ANALYSIS") === "BUCK") && subs.length === 1)
       msgs.warn("SOL 105 with a single subcase: Nastran needs a static subcase and a buckling subcase.");
     return [glob, subs];
@@ -1657,7 +1661,10 @@ const BDFEngine = (() => {
           else if (sc.get("ANALYSIS") === "MODES") r = modes(model, sc, msgs);
           else {
             let ref = sc.get("STATSUB");
-            if (ref == null) { const st = subcases.filter((s) => s.get("ANALYSIS") === "STATICS"); ref = st.length ? st[0].id : null; }
+            if (ref == null) {          // the static subcase just before it (Nastran), else the first one
+              const k = subcases.indexOf(sc), before = subcases.slice(0, k).filter((s) => s.get("ANALYSIS") === "STATICS"), st = subcases.filter((s) => s.get("ANALYSIS") === "STATICS");
+              ref = before.length ? before[before.length - 1].id : st.length ? st[0].id : null;
+            }
             r = buckling(model, sc, results.get(ref), msgs);
           }
         } catch (err) {

@@ -21,7 +21,7 @@ from .bdf import BdfError, Messages, read_deck, bulk_cards, read_sol, read_case_
 from .model import Model
 from . import solve, output
 
-__version__ = "2.1.0"
+__version__ = "2.1.1"
 __all__ = ["run", "run_json", "build_model", "file_resolver", "model_json", "BdfError", "__version__"]
 
 
@@ -135,9 +135,11 @@ def run(text, resolver=None, raw=False):
                     r = solve.modes(model, sc, msgs)
                 else:
                     ref_id = sc.get("STATSUB")
-                    if ref_id is None:
+                    if ref_id is None:       # the static subcase just before it (Nastran), else the first one
+                        k = subcases.index(sc)
+                        before = [s for s in subcases[:k] if s.get("ANALYSIS") == "STATICS"]
                         statics = [s for s in subcases if s.get("ANALYSIS") == "STATICS"]
-                        ref_id = statics[0].id if statics else None
+                        ref_id = before[-1].id if before else statics[0].id if statics else None
                     r = solve.buckling(model, sc, results.get(ref_id), msgs)
             except BdfError as err:
                 msgs.error(str(err))

@@ -630,7 +630,7 @@ if (typeof module !== "undefined") module.exports = BDFLinalg;
 const BDFEngine = (() => {
   "use strict";
   const LA = (typeof BDFLinalg !== "undefined") ? BDFLinalg : require("./linalg.js");
-  const VERSION = "3.0.0";
+  const VERSION = "3.0.1";
   const COMP = ["T1", "T2", "T3", "R1", "R2", "R3"];
 
   class BdfError extends Error {}
@@ -828,11 +828,12 @@ const BDFEngine = (() => {
       else if (["LABEL", "SUBTITLE", "TITLE"].includes(k)) cur.values[k] = v;
     }
     if (!subs.length) subs.push(new Subcase(1));
+    const own = new Map(subs.map((sc) => [sc, new Set(Object.keys(sc.values))]));
     for (const sc of subs) {
       for (const k of SC_KEYS) if (!(k in sc.values) && k in glob.values) sc.values[k] = glob.values[k];
       if (!("ANALYSIS" in sc.values)) {
         let def = ANALYSIS_OF_SOL[sol || 101] || "STATICS";
-        if (def === "BUCK") def = "STATSUB" in sc.values ? "BUCK" : "STATICS";
+        if (def === "BUCK") def = own.get(sc).has("METHOD") || own.get(sc).has("STATSUB") ? "BUCK" : "STATICS";   // SOL 105: the subcase with its own METHOD buckles
         sc.values.ANALYSIS = def;
       }
       const a = sc.values.ANALYSIS;
@@ -841,6 +842,9 @@ const BDFEngine = (() => {
       else if (a.startsWith("BUCK")) sc.values.ANALYSIS = "BUCK";
       else { msgs.warn(`Subcase ${sc.id}: ANALYSIS = ${a} not supported, run as STATICS.`); sc.values.ANALYSIS = "STATICS"; }
     }
+    const last = subs[subs.length - 1];
+    if (sol === 105 && subs.length >= 2 && !subs.some((s) => s.get("ANALYSIS") === "BUCK") && last.get("METHOD") != null && !own.get(last).has("ANALYSIS") && !own.get(last).has("LOAD"))
+      last.values.ANALYSIS = "BUCK";          // METHOD given above the subcases: the last one is the buckling subcase
     if (sol === 105 && !subs.some((s) => s.get("ANALYSIS") === "BUCK") && subs.length === 1)
       msgs.warn("SOL 105 with a single subcase: Nastran needs a static subcase and a buckling subcase.");
     return [glob, subs];
@@ -2270,7 +2274,10 @@ const BDFEngine = (() => {
           else if (sc.get("ANALYSIS") === "MODES") r = modes(model, sc, msgs);
           else {
             let ref = sc.get("STATSUB");
-            if (ref == null) { const st = subcases.filter((s) => s.get("ANALYSIS") === "STATICS"); ref = st.length ? st[0].id : null; }
+            if (ref == null) {          // the static subcase just before it (Nastran), else the first one
+              const k = subcases.indexOf(sc), before = subcases.slice(0, k).filter((s) => s.get("ANALYSIS") === "STATICS"), st = subcases.filter((s) => s.get("ANALYSIS") === "STATICS");
+              ref = before.length ? before[before.length - 1].id : st.length ? st[0].id : null;
+            }
             r = buckling(model, sc, results.get(ref), msgs);
           }
         } catch (err) {
@@ -4087,7 +4094,7 @@ if (typeof module !== "undefined") module.exports = BDFReport;
  */
 (() => {
   "use strict";
-  const APP_VERSION = "3.0.0";
+  const APP_VERSION = "3.0.1";
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const fmtN = (v, d = 4) => BDFUnits.fmtNum(v, d);
@@ -4619,15 +4626,23 @@ if (typeof module !== "undefined") module.exports = BDFReport;
     $("#def-auto").classList.toggle("on", S.autoScale);
     V.setStyle({ deform: A ? S.deform : 0, range: Q.q ? range : null, fringe: !!Q.q, legend: Q.q ? { title: Q.label, unit: L.label(Q.q) } : null, caption: caption(sc, A, umax) });
     V.highlight(S.hl || {});
+    let along = 0, tot = 0;            // how much of the motion points along the line of sight
+    const vz = V.camera().R[2];
+    for (const g of grids) if (g.d) { const d = g.d; along += (d[0] * vz[0] + d[1] * vz[1] + d[2] * vz[2]) ** 2; tot += d[0] ** 2 + d[1] ** 2 + d[2] ** 2; }
+    for (const l of lines) if (l.disp) for (const d of l.disp) { along += (d[0] * vz[0] + d[1] * vz[1] + d[2] * vz[2]) ** 2; tot += d[0] ** 2 + d[1] ** 2 + d[2] ** 2; }
+    const hidden = tot > 0 && along > 0.5 * tot;
     if (refit) {
       let view = m.plane === "XY" ? "xy" : m.plane === "XZ" ? "xz" : m.plane === "YZ" ? "yz" : "iso";
       if (m.plane && A) {        // planar model deflecting out of its plane: an isometric view shows it
         const k = { XY: 2, XZ: 1, YZ: 0 }[m.plane];
-        let out = 0, tot = 0;
-        for (const g of grids) if (g.d) { out += g.d[k] ** 2; tot += g.d[0] ** 2 + g.d[1] ** 2 + g.d[2] ** 2; }
-        if (tot > 0 && out > 0.3 * tot) view = m.plane === "XY" ? "isoz" : "iso";
+        let out = 0, t2 = 0;
+        for (const g of grids) if (g.d) { out += g.d[k] ** 2; t2 += g.d[0] ** 2 + g.d[1] ** 2 + g.d[2] ** 2; }
+        if (t2 > 0 && out > 0.3 * t2) view = m.plane === "XY" ? "isoz" : "iso";
       }
       V.view(view);
+    } else if (hidden) {         // e.g. a buckling or mode shape normal to the current view: turn the camera
+      V.view(m.plane === "XY" ? "isoz" : "iso");
+      toast("View turned: this shape moves along the line of sight.");
     }
   }
   /* values below this are round-off (e.g. a moment of 1e-12 N·mm in a truss-like load case) */

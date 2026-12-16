@@ -250,14 +250,15 @@ def read_case_control(case_lines, sol, msgs):
             cur.values[k] = v
     if not subs:
         subs = [Subcase(1)]
+    own = {id(sc): set(sc.values) for sc in subs}
     for sc in subs:
         for k in Subcase.KEYS:
             if k not in sc.values and k in glob.values:
                 sc.values[k] = glob.values[k]
         if "ANALYSIS" not in sc.values:
             default = ANALYSIS_OF_SOL.get(sol or 101, "STATICS")
-            if default == "BUCK":         # SOL 105: subcases without STATSUB are the static ones
-                default = "BUCK" if "STATSUB" in sc.values else "STATICS"
+            if default == "BUCK":         # SOL 105: the subcase with its own METHOD (or STATSUB) buckles, the others are static
+                default = "BUCK" if own[id(sc)] & {"METHOD", "STATSUB"} else "STATICS"
             sc.values["ANALYSIS"] = default
         a = sc.values["ANALYSIS"]
         if a in ("STATIC", "STATICS", "SESTATIC"):
@@ -269,6 +270,9 @@ def read_case_control(case_lines, sol, msgs):
         else:
             msgs.warn(f"Subcase {sc.id}: ANALYSIS = {a} not supported, run as STATICS.")
             sc.values["ANALYSIS"] = "STATICS"
+    if (sol == 105 and len(subs) >= 2 and not any(s.get("ANALYSIS") == "BUCK" for s in subs)
+            and subs[-1].get("METHOD") is not None and "ANALYSIS" not in own[id(subs[-1])] and "LOAD" not in own[id(subs[-1])]):
+        subs[-1].values["ANALYSIS"] = "BUCK"     # METHOD given above the subcases: the last one is the buckling subcase
     if sol == 105 and not any(s.get("ANALYSIS") == "BUCK" for s in subs) and len(subs) == 1:
         msgs.warn("SOL 105 with a single subcase: Nastran needs a static subcase and a buckling subcase.")
     return glob, subs

@@ -4,7 +4,7 @@
  */
 (() => {
   "use strict";
-  const APP_VERSION = "3.0.0";
+  const APP_VERSION = "3.0.1";
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const fmtN = (v, d = 4) => BDFUnits.fmtNum(v, d);
@@ -536,15 +536,23 @@
     $("#def-auto").classList.toggle("on", S.autoScale);
     V.setStyle({ deform: A ? S.deform : 0, range: Q.q ? range : null, fringe: !!Q.q, legend: Q.q ? { title: Q.label, unit: L.label(Q.q) } : null, caption: caption(sc, A, umax) });
     V.highlight(S.hl || {});
+    let along = 0, tot = 0;            // how much of the motion points along the line of sight
+    const vz = V.camera().R[2];
+    for (const g of grids) if (g.d) { const d = g.d; along += (d[0] * vz[0] + d[1] * vz[1] + d[2] * vz[2]) ** 2; tot += d[0] ** 2 + d[1] ** 2 + d[2] ** 2; }
+    for (const l of lines) if (l.disp) for (const d of l.disp) { along += (d[0] * vz[0] + d[1] * vz[1] + d[2] * vz[2]) ** 2; tot += d[0] ** 2 + d[1] ** 2 + d[2] ** 2; }
+    const hidden = tot > 0 && along > 0.5 * tot;
     if (refit) {
       let view = m.plane === "XY" ? "xy" : m.plane === "XZ" ? "xz" : m.plane === "YZ" ? "yz" : "iso";
       if (m.plane && A) {        // planar model deflecting out of its plane: an isometric view shows it
         const k = { XY: 2, XZ: 1, YZ: 0 }[m.plane];
-        let out = 0, tot = 0;
-        for (const g of grids) if (g.d) { out += g.d[k] ** 2; tot += g.d[0] ** 2 + g.d[1] ** 2 + g.d[2] ** 2; }
-        if (tot > 0 && out > 0.3 * tot) view = m.plane === "XY" ? "isoz" : "iso";
+        let out = 0, t2 = 0;
+        for (const g of grids) if (g.d) { out += g.d[k] ** 2; t2 += g.d[0] ** 2 + g.d[1] ** 2 + g.d[2] ** 2; }
+        if (t2 > 0 && out > 0.3 * t2) view = m.plane === "XY" ? "isoz" : "iso";
       }
       V.view(view);
+    } else if (hidden) {         // e.g. a buckling or mode shape normal to the current view: turn the camera
+      V.view(m.plane === "XY" ? "isoz" : "iso");
+      toast("View turned: this shape moves along the line of sight.");
     }
   }
   /* values below this are round-off (e.g. a moment of 1e-12 N·mm in a truss-like load case) */
