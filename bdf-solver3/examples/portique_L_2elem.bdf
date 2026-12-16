@@ -1,0 +1,53 @@
+$ =====================================================================
+$  BE 2 - Portique en L (cf. PC 2, exercice 3)
+$  Poteau vertical H = 1000 mm (element 1)
+$  Traverse horizontale L = 1500 mm (1 element(s))
+$  Section rectangulaire : 20 mm (hors plan) x 40 mm (dans le plan)
+$     A = 800 mm2   I1 = 106666.7 mm4   I2 = 26666.7 mm4   J = 73280 mm4
+$  DEUX CAS DE CHARGE :
+$     1 - force horizontale F = 5000 N au noeud 2 (coude)
+$     2 - charge repartie q = 2 N/mm vers le bas sur la traverse
+$ =====================================================================
+SOL 101
+CEND
+TITLE    = BE2 - PORTIQUE EN L - DEUX CAS DE CHARGE
+ECHO     = NONE
+SPC = 10
+DISPLACEMENT(PRINT) = ALL
+SPCFORCES(PRINT)    = ALL
+FORCE(PRINT)        = ALL
+$
+SUBCASE 1
+  LABEL = CAS 1 - FORCE HORIZONTALE 5000 N AU COUDE
+  LOAD = 21
+SUBCASE 2
+  LABEL = CAS 2 - CHARGE REPARTIE 2 N/mm SUR LA TRAVERSE
+  LOAD = 22
+$
+BEGIN BULK
+PARAM,POST,-1
+$
+$ ..... noeuds ....................................................
+GRID,1,,0.,0.,0.
+GRID,2,,0.,1000.0,0.
+GRID,3,,1500.,1000.0,0.
+$
+$ ..... elements ..................................................
+$ Poteau : axe suivant +y -> vecteur d'orientation (1.,0.,0.)
+CBAR,1,1,1,2,1.,0.,0.
+$ Traverse : axe suivant +x -> vecteur d'orientation (0.,1.,0.)
+CBAR,2,1,2,3,0.,1.,0.
+$
+PBAR,1,1,800.,106666.7,26666.7,73280.
+MAT1,1,70000.,,0.33,2.7E-9
+$
+$ ..... conditions aux limites ....................................
+$ Encastrements parfaits aux noeuds 1 et 3
+SPC1,10,123456,1,3
+$ Probleme plan : z, rot-x et rot-y bloques sur les noeuds non encastres
+SPC1,10,345,2
+$
+$ ..... chargements ...............................................
+FORCE,21,2,,5000.,1.,0.,0.
+PLOAD1,22,2,FY,FR,0.,-2.,1.,-2.
+ENDDATA

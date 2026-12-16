@@ -1,0 +1,35 @@
+cff-version: 1.2.0
+message: "If you use this software in teaching material or a publication, please cite it as below."
+title: "BDF solver: Nastran bar models in the browser"
+version: 3.0.0
+date-released: 2026-12-11
+license: MIT
+repository-code: "https://github.com/mid2supaero/bdf-solver"
+url: "https://mid2supaero.github.io/bdf-solver/"
+abstract: >-
+  A self-contained web page that reads Nastran bulk data decks of bar, beam and rod models and solves
+  linear statics (SOL 101), normal modes (SOL 103) and linear buckling (SOL 105) in the browser, with
+  internal force diagrams, a WebGL 3D view, model checks and HTML/PowerPoint reports. The JavaScript
+  engine is a port of pycofe, a Python re-implementation of CoFE, and is tested against Nastran results.
+keywords:
+  - finite elements
+  - Nastran
+  - structural analysis
+  - teaching
+  - beams
+authors:
+  - name: "The BDF solver authors"
+references:
+  - type: software
+    title: "CoFE: Complete Open Finite Element"
+    authors:
+      - family-names: Ricciardi
+        given-names: Anthony
+    repository-code: "https://github.com/vtpasquale/NASTRAN_CoFE"
+    license: MIT
+  - type: software
+    title: "BinView"
+    authors:
+      - name: polynomialconsultant
+    repository-code: "https://github.com/polynomialconsultant/binview"
+    license: MIT

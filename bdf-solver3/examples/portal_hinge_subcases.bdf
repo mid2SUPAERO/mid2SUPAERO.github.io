@@ -1,0 +1,27 @@
+$ Portal frame, hinge at the top of the right column (CBAR 3, PA = 6)
+$ Two subcases: self-weight (GRAV) and a horizontal force. PS = 345 on the GRIDs keeps it planar
+SOL 101
+CEND
+SUBCASE 1
+LABEL=gravity
+SPC=1
+LOAD=10
+SUBCASE 2
+LABEL=wind
+SPC=1
+LOAD=20
+BEGIN BULK
+GRID,1,,0.,0.,0.,,345
+GRID,2,,0.,3000.,0.,,345
+GRID,3,,4000.,3000.,0.,,345
+GRID,4,,4000.,0.,0.,,345
+CBAR,1,1,1,2,1.,0.,0.
+CBAR,2,1,2,3,0.,1.,0.
+CBAR,3,1,3,4,1.,0.,0.
++,6
+PBAR,1,1,5000.,4.E7,1.E7,1.E6
+MAT1,1,210000.,,0.3,7.85-9
+SPC1,1,123456,1,4
+GRAV,10,0,9810.,0.,-1.,0.
+FORCE,20,2,0,1000.,1.,0.,0.
+ENDDATA

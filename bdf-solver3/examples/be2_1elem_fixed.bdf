@@ -1,0 +1,19 @@
+$ BE 2 with 1 element per span, SMALL FIXED FIELD format (8-character columns)
+$ PBARL BAR 40 x 60 -> I1 = 720000 mm4. Supports: 12345 at grid 1, 2345 at grids 2 and 3
+SOL 101
+CEND
+SPC = 10
+LOAD = 20
+BEGIN BULK
+GRID    1               0.0     0.0     0.0     
+GRID    2               1000.0  0.0     0.0     
+GRID    3               2000.0  0.0     0.0     
+CBAR    1       1       1       2       0.0     1.0     0.0     
+CBAR    2       1       2       3       0.0     1.0     0.0     
+PBARL   1       1               BAR     
+        40.0    60.0    
+MAT1    1       7.+4            0.33    
+SPC1    10      12345   1       
+SPC1    10      2345    2       3       
+PLOAD1  20      1       FY      FR      0.0     -10.0   1.0     -10.0   
+ENDDATA

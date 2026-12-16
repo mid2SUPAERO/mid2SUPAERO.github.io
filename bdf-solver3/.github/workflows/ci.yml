@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Single-file page is up to date
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python web/build.py
+      - name: index.html and dist/bdf-solver.html match web/
+        run: git diff --exit-code -- index.html dist/bdf-solver.html
+
+  python:
+    name: pycofe against Nastran (pytest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy h5py pytest
+      - run: pytest -q
+        working-directory: python
+
+  engine:
+    name: JavaScript engine against pycofe and Nastran
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: pip install numpy h5py
+      - name: Reference values (pycofe on every example, Nastran HDF5 results)
+        run: python tests/make_refs.py
+      - run: node tests/test_engine.js
+
+  browser:
+    name: Page loads and solves every example (headless Chromium)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: npm install --no-save playwright@1.48 && npx playwright install --with-deps chromium
+      - run: node tests/test_page.mjs
