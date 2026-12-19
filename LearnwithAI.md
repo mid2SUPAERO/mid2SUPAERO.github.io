@@ -25,6 +25,7 @@ permalink: /LearnwithAI.html
   <a class="linktile" href="https://dchelidze.github.io/vibrations-tutorials/"><span class="n">12</span><strong>Vibrations tutorials</strong><em>dchelidze.github.io</em></a>
   <a class="linktile" href="https://www.structuralengineeringsimplified.com/dynamics/toc"><span class="n">13</span><strong>dynamics</strong><em>structuralengineeringsimplified.com</em></a>
   <a class="linktile" href="https://jalam1001.github.io/mechanical-vibrations/index.html#contents"><span class="n">13</span><strong>dynamics</strong><em>mechanical-vibrations</em></a>
+  <a class="linktile" href="https://marcogabiccini.github.io/#teaching"><span class="n">13</span><strong>dynamics</strong><em>robotics</em></a>
 </div>
 
 
@@ -35,6 +36,7 @@ permalink: /LearnwithAI.html
   <a class="linktile" href="https://claude.ai/artifact/Mu5jhuFeicPSJP9CycP6Tw"><span class="n">1</span><strong>Beat the gradient optimizer to the minimum</strong><em>Claude artifact</em></a>
   <a class="linktile" href="https://v.edisonscientific.com/draw-an-equation-html-hto1"><span class="n">2</span><strong>Draw an equation using pySR</strong><em>v.edisonscientific.com</em></a>
   <a class="linktile" href="http://surrogatemodels.com/topics"><span class="n">3</span><strong>Surrogate models and DLL</strong><em>surrogatemodels.com</em></a>
+  <a class="linktile" href="https://apmonitor.com/apps/books/"><span class="n">3</span><strong>apmonitor</strong><em>books</em></a>
 </div>
 
 # Visual mathematics
