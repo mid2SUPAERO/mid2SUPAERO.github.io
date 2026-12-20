@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Variational autoencoders, drawn on an Ashby map</title>
+<meta name="claude:search" content="An interactive, Distill-style explainer of the variational autoencoder (VAE), built on a real 22-material stiffness–density dataset. Readers move through the generative model, the ELBO, the encoder, the reparameterisation trick, the closed-form KL and the beta trade-off, with live latent maps, Ashby charts and sliders. It ends with latent-space optimisation of performance indices for material selection.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10191e);--ink:light-dark(#121212,#e9eef0);--muted:light-dark(#5b6670,#9aa9b1);--rule:light-dark(#dde3e7,#2a3a42);--panel:light-dark(#e3ecf0,#17262e);--accent:#e3120b;--slate:light-dark(#2e6f8e,#6fb3d2);--serif:"Source Serif 4",Georgia,serif;--sans:Inter,system-ui,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 var(--serif);overflow-x:clip}
+h1,h2,h3{font-family:var(--serif);font-weight:600;line-height:1.1}
+h2{font-size:clamp(26px,3.4vw,34px);margin:2.4em 0 .5em}h3{font-size:20px;margin:1.6em 0 .4em}
+.col{max-width:700px;margin:0 auto;padding:0 18px}.wide{max-width:1180px;margin:0 auto;padding:0 18px}
+a{color:var(--slate)}figure{margin:1.6em 0}figcaption,.cap{font:14px/1.5 var(--sans);color:var(--muted);max-width:700px}
+.katex-display{overflow-x:auto;overflow-y:hidden;padding:4px 0}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere;font-size:.88em}html{scroll-padding-top:72px}
+button,select,input{font:15px var(--sans);color:var(--ink)}
+button,select{min-height:40px;padding:6px 14px;border:1px solid var(--rule);background:var(--bg);border-radius:6px;cursor:pointer}
+button[aria-pressed=true],button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input[type=range]{width:100%;accent-color:var(--accent);min-height:32px}
+.ctl{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;font:14px var(--sans);margin:10px 0}
+.ctl label{display:flex;flex-direction:column;gap:2px;flex:1 1 180px}.ctl label span{color:var(--muted)}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:18px 28px;align-items:start}
+.plot{position:relative;width:100%}.plot canvas{position:absolute;left:0;top:0}.plot svg{position:relative;display:block;width:100%;overflow:visible}
+.plot text{font:11.5px var(--sans);fill:var(--muted)}.plot .lab{fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:3px;stroke-linejoin:round;font-weight:500}
+.axis path,.axis line{stroke:var(--rule)}.axis text{fill:var(--muted)}
+.read{font:14px/1.5 var(--sans);background:var(--panel);padding:10px 14px;border-radius:6px;min-height:3.2em}
+.read b{font-weight:600}
+aside.note{font:14px/1.5 var(--sans);border-left:3px solid var(--accent);padding:6px 0 6px 14px;color:var(--muted);margin:1.2em 0}
+.eq-box{background:var(--panel);border-radius:8px;padding:6px 18px;margin:1.2em 0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{border-top:6px solid var(--accent)}
+.hero{padding:34px 0 10px}
+.kick{font:600 14px var(--sans);color:var(--accent);margin:0}
+.hero h1{font-size:clamp(34px,5vw,52px);margin:.2em 0 .25em;max-width:900px}
+.hero .dek{font-size:clamp(18px,2vw,21px);color:var(--muted);max-width:760px;margin:0 0 18px}
+.byline{font:13px/1.5 var(--sans);color:var(--muted);border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:10px 0;margin:22px 0 0;display:flex;flex-wrap:wrap;gap:6px 30px}
+.toc{display:flex;gap:4px 18px;overflow-x:auto;white-space:nowrap;font:14px var(--sans);padding:10px 0;border-bottom:1px solid var(--rule)}
+.toc a{flex:none;text-decoration:none;color:var(--muted)}.toc a:hover{color:var(--ink)}
+@media(min-width:900px){.tocbar{position:sticky;top:0;background:var(--bg);z-index:5}}
+</style>
+<header class="top">
+ <div class="wide hero">
+  <p class="kick">Interactive explainer · Materials &amp; the Environment</p>
+  <h1>Variational autoencoders, drawn on an Ashby map</h1>
+  <p class="dek">A VAE learns a smooth plane in which every point is a material. Move your pointer over the left map: each position is decoded into a stiffness and a density, and lands on the classic Ashby chart on the right.</p>
+  <div class="pair" id="hero">
+   <div><div class="plot" id="hero-lat"></div></div>
+   <div><div class="plot" id="hero-ash"></div></div>
+  </div>
+  <div class="ctl" role="group" aria-label="Field shown on the latent map">
+   <span style="color:var(--muted)">Colour the latent plane by the decoded</span>
+   <button data-f="E" aria-pressed="true">Young's modulus E</button>
+   <button data-f="rho" aria-pressed="false">Density ρ</button>
+   <button data-f="spec" aria-pressed="false">Specific stiffness E/ρ</button>
+  </div>
+  <div class="read" id="hero-read">Loading the trained network…</div>
+  <p class="cap">Figure 1. Latent space of a 2-D VAE trained on 22 CES/Granta materials (β = 4.5×10⁻⁵, the recipe of “Ashby's Maps, Renewed”). Dots are the encoder means of the real materials; the colour field is the decoder evaluated everywhere in the plane. No family labels were used in training.</p>
+  <div class="byline"><span>Built on: M. Bernstein, <i>Variational autoencoders</i> (2023) for the storyline; A. Cobo-Urios, Á. Silva-Vilela-Caridade &amp; J. Morlier (ISAE-SUPAERO) for the data and method</span><span>Network re-trained in Python for this page, weights run in your browser</span></div>
+ </div>
+ <nav class="tocbar"><div class="wide toc" aria-label="Sections">
+  <a href="#why">1 Why a learned map</a><a href="#gen">2 Generative model</a><a href="#elbo">3 The ELBO</a><a href="#enc">4 Encoder</a><a href="#rep">5 Reparameterisation</a><a href="#kl">6 KL term</a><a href="#loss">7 The loss</a><a href="#beta">8 β explorer</a><a href="#use">9 Using the map</a><a href="#lim">10 Limits</a><a href="#app">Appendix</a>
+ </div></nav>
+</header>
+
+<main>
+<section class="col" id="why">
+<h2>1. From charts to a learned space</h2>
+<p>An Ashby chart plots two material properties on log axes, here density $\rho$ against Young's modulus $E$. Families cluster, and a performance index such as $M = E/\rho$ for a light, stiff tie becomes a straight line you slide across the chart. It works beautifully for one index and two properties. With three or four properties, choosing which pair to plot turns into guesswork.</p>
+<p>The idea of <i>Ashby's Maps, Renewed</i> is to let a network learn the “property manifold”: an <b>encoder</b> sends each material to a point $z$ in a low-dimensional <b>latent space</b>, and a <b>decoder</b> sends any point $z$ back to properties. Because the decoder is a smooth, differentiable function, material selection becomes continuous optimisation instead of a lookup.</p>
+<p>The model that does this is the <b>variational autoencoder</b> (Kingma &amp; Welling, 2013). It can be read two ways: as a probabilistic <i>generative model</i> fitted by variational inference, and as an <i>autoencoder</i> with a regulariser. We follow both readings, with the maths kept to what you need, and test every step on the 22 materials.</p>
+
+<h3>The data, and one transformation</h3>
+<p>Each material $i$ is a pair $(E_i,\rho_i)$, spanning six orders of magnitude in stiffness (a flexible foam at 0.002 GPa, silicon carbide at 400 GPa). Properties are taken in log, then min–max scaled to $[0,1]$:</p>
+$$\tilde x_{ij} = \frac{\log_{10} x_{ij} - \min_k \log_{10} x_{kj}}{\max_k \log_{10} x_{kj} - \min_k \log_{10} x_{kj}}, \qquad \tilde{\mathbf x}_i=(\tilde E_i,\tilde\rho_i)\in[0,1]^2 .$$
+<p>Logs make ratios such as $E/\rho$ into differences, which is exactly the geometry of the Ashby chart.</p>
+<aside class="note">An honest remark: here the input has 2 dimensions and so does the latent space. The VAE is not used to compress. It is used to obtain a <i>smooth, regularised, invertible-ish coordinate system</i> with a decoder you can differentiate, and the same recipe extends to 3–5 properties (section 10).</aside>
+<details><summary style="font:14px var(--sans);cursor:pointer;min-height:40px">Show the 22 materials and their decoded values</summary>
+<div class="scroll"><table class="stack" id="mat-table" style="border-collapse:collapse;font:13.5px var(--sans);width:100%;margin-top:8px"><thead><tr><th align="left">Family</th><th align="left">Material</th><th align="right">ρ (kg/m³)</th><th align="right">E (GPa)</th><th align="right">ρ decoded</th><th align="right">E decoded</th></tr></thead><tbody></tbody></table></div>
+<p class="cap">ρ and E: CES/Granta values as tabulated in “Ashby's Maps, Renewed”. Decoded values come from the β = 4.5×10⁻⁵ network used on this page: mean error <span id="err-sum">…</span>, on the training set (there is no held-out set with 22 points).</p>
+</details>
+</section>
+
+<section class="col" id="gen">
+<h2>2. The VAE as a generative model</h2>
+<p>Start by pretending we know how materials are “made”. A VAE assumes a two-step story for every material:</p>
+<div class="eq-box">$$\mathbf z \sim \mathcal N(\mathbf 0, \mathbf I_J), \qquad \tilde{\mathbf x}\mid\mathbf z \sim \mathcal N\!\big(f_\theta(\mathbf z),\ \sigma^2_{\text{dec}}\mathbf I_D\big).$$</div>
+<p>Draw a latent code $\mathbf z$ from a standard normal (the <b>prior</b>), push it through a neural network $f_\theta$ (the <b>decoder</b>), add a little Gaussian noise. Here $D=J=2$; $f_\theta$ is one hidden layer of 250 ReLU units followed by a sigmoid, so outputs always stay inside the box spanned by the data.</p>
+<p>Even though both ingredients are Gaussian, the resulting distribution of $\tilde{\mathbf x}$ can be anything: the nonlinear $f_\theta$ folds and stretches the round prior into the curved, clustered cloud of real materials. Try it with the trained decoder.</p>
+</section>
+<figure class="wide">
+ <div class="ctl"><button id="gen-go">Draw 300 codes from the prior</button><button id="gen-noise" aria-pressed="false">Add decoder noise σ<sub>dec</sub></button><button id="gen-clear">Clear</button></div>
+ <div class="pair"><div class="plot" id="gen-lat"></div><div class="plot" id="gen-ash"></div></div>
+ <figcaption>Figure 2. Left: samples $\mathbf z\sim\mathcal N(\mathbf 0,\mathbf I)$ with the 1σ and 2σ circles of the prior. Right: the same samples decoded, $f_\theta(\mathbf z)$, over the real materials. The decoder turns a round blob into “imagined materials” that mostly sit where real ones live. Samples far out in the prior's tail decode to the edges of the property box.</figcaption>
+</figure>
+<section class="col">
+<p>To fit $\theta$ we would like to maximise the likelihood of the data, which requires the <b>marginal</b></p>
+$$p_\theta(\tilde{\mathbf x}) = \int p_\theta(\tilde{\mathbf x}\mid\mathbf z)\,p(\mathbf z)\,d\mathbf z ,$$
+<p>and to encode a material we would like the <b>posterior</b> $p_\theta(\mathbf z\mid\tilde{\mathbf x}) = p_\theta(\tilde{\mathbf x}\mid\mathbf z)p(\mathbf z)/p_\theta(\tilde{\mathbf x})$. Both contain that integral over every possible $\mathbf z$ passed through a neural network. It has no closed form. This is the obstacle the rest of the VAE is built to get around.</p>
+</section>
+
+<section class="col" id="elbo">
+<h2>3. Variational inference and the ELBO</h2>
+<p>Variational inference replaces the impossible posterior with a simple distribution $q(\mathbf z)$ we can handle, and measures how wrong it is with the Kullback–Leibler divergence. Three lines of algebra give the central identity of the VAE (full derivation in the appendix):</p>
+<div class="eq-box">$$\log p_\theta(\tilde{\mathbf x}) \;=\; \underbrace{\mathbb E_{q}\!\left[\log p_\theta(\tilde{\mathbf x},\mathbf z) - \log q(\mathbf z)\right]}_{\text{ELBO}(q,\theta)} \;+\; \underbrace{\mathrm{KL}\!\left(q(\mathbf z)\,\|\,p_\theta(\mathbf z\mid\tilde{\mathbf x})\right)}_{\ge 0}.$$</div>
+<p>The left side does not depend on $q$. Since KL is never negative, the ELBO is a lower bound on the log-evidence, hence its name: <b>E</b>vidence <b>L</b>ower <b>BO</b>und. Pushing the ELBO up does two jobs at once: over $q$ it squeezes the gap, so $q$ becomes a good posterior; over $\theta$ it raises a bound on the likelihood, so the model fits the data.</p>
+<p>A toy model makes the gap visible, because everything is computable: $z\sim\mathcal N(0,1)$ and $x\mid z\sim\mathcal N(z, 0.5)$. Move $q$ and watch the bar.</p>
+</section>
+<figure class="wide">
+ <div class="pair">
+  <div><div class="plot" id="elbo-plot"></div></div>
+  <div>
+   <div class="ctl"><label><span>Observed x = <b id="v-x"></b></span><input type="range" id="e-x" min="-2.5" max="2.5" step="0.05" value="1.5"></label></div>
+   <div class="ctl"><label><span>Mean of q, m = <b id="v-m"></b></span><input type="range" id="e-m" min="-3" max="3" step="0.05" value="-1"></label>
+   <label><span>Std of q, s = <b id="v-s"></b></span><input type="range" id="e-s" min="0.1" max="1.6" step="0.01" value="1.2"></label></div>
+   <div class="ctl"><button id="e-fit">Maximise the ELBO over q</button></div>
+   <div id="elbo-bars"></div>
+  </div>
+ </div>
+ <figcaption>Figure 3. Grey: prior $p(z)$. Dashed: the exact posterior $p(z\mid x)$, available only because this toy is linear-Gaussian. Red: the variational $q$. The bar splits the loss $-\text{ELBO}$ into the fixed part $-\log p(x)$ and the gap $\mathrm{KL}(q\,\|\,p(z\mid x))$. Maximising the ELBO over $q$ drives the gap to zero.</figcaption>
+</figure>
+
+<section class="col" id="enc">
+<h2>4. The encoder: amortised inference</h2>
+<p>Classical variational inference fits a separate $q_i$ for each data point. A VAE instead trains one network that outputs the parameters of $q$ for any input, which is called <b>amortised</b> inference:</p>
+<div class="eq-box">$$q_\phi(\mathbf z\mid\tilde{\mathbf x}) = \mathcal N\!\Big(\boldsymbol\mu_\phi(\tilde{\mathbf x}),\ \operatorname{diag}\big(\boldsymbol\sigma^2_\phi(\tilde{\mathbf x})\big)\Big),\qquad [\boldsymbol\mu_\phi,\ \log\boldsymbol\sigma^2_\phi] = h_\phi(\tilde{\mathbf x}).$$</div>
+<p>In the Ashby VAE, $h_\phi$ is $2 \to 250$ ReLU $\to 4$ outputs: two means and two log-variances (predicting $\log\sigma^2$ keeps $\sigma^2$ positive with no constraint). The encoder does not return a point but a small cloud: “this material is probably around here”. The dots in Figure 1 are the means $\boldsymbol\mu_\phi(\tilde{\mathbf x}_i)$; the β explorer in section 8 draws the clouds.</p>
+<p>Plugging the model into the ELBO, and maximising it jointly over encoder parameters $\phi$ and decoder parameters $\theta$, gives the VAE objective for one material:</p>
+$$\text{ELBO}(\phi,\theta;\tilde{\mathbf x}) = \mathbb E_{q_\phi(\mathbf z\mid\tilde{\mathbf x})}\!\big[\log p_\theta(\tilde{\mathbf x}\mid\mathbf z)\big] - \mathrm{KL}\big(q_\phi(\mathbf z\mid\tilde{\mathbf x})\,\|\,p(\mathbf z)\big).$$
+<p>Read it as a contract. The first term asks: <i>if I sample a code from the encoder's cloud, can the decoder rebuild the material?</i> The second asks: <i>does the cloud still look like the prior?</i></p>
+</section>
+
+<section class="col" id="rep">
+<h2>5. The reparameterisation trick</h2>
+<p>We need gradients of the first term with respect to $\phi$. The difficulty is that $\phi$ sits inside the distribution we take the expectation over, and you cannot backpropagate through “draw a random number”. The trick is to move the randomness out of the way: draw a fixed-distribution noise and build $\mathbf z$ deterministically from it.</p>
+<div class="eq-box">$$\boldsymbol\varepsilon\sim\mathcal N(\mathbf 0,\mathbf I),\qquad \mathbf z = \boldsymbol\mu_\phi(\tilde{\mathbf x}) + \boldsymbol\sigma_\phi(\tilde{\mathbf x})\odot\boldsymbol\varepsilon$$
+$$\nabla_\phi\,\mathbb E_{q_\phi}\big[g(\mathbf z)\big] = \mathbb E_{\boldsymbol\varepsilon}\big[\nabla_\phi\, g(\boldsymbol\mu_\phi+\boldsymbol\sigma_\phi\odot\boldsymbol\varepsilon)\big]\approx \nabla_\phi\, g(\boldsymbol\mu_\phi+\boldsymbol\sigma_\phi\odot\boldsymbol\varepsilon^{(1)}).$$</div>
+<p>The expectation is now over $\boldsymbol\varepsilon$, which does not depend on $\phi$, so the gradient can move inside and is estimated with Monte Carlo. The Ashby VAE uses a single sample per material per step, re-drawn at each of its 10,000 Adam iterations.</p>
+</section>
+<figure class="wide">
+ <div class="pair">
+  <div><div class="plot" id="rep-eps"></div></div>
+  <div><div class="plot" id="rep-z"></div></div>
+ </div>
+ <div class="ctl"><label style="flex:2 1 240px"><span>Material encoded</span><select id="rep-mat"></select></label><button id="rep-go">Draw ε and map it</button></div>
+ <svg id="rep-graph" viewBox="0 0 860 160" style="width:100%;max-width:860px;display:block;margin:6px auto" role="img" aria-label="Computation graph of the reparameterised VAE"></svg>
+ <figcaption>Figure 4. Left: standard-normal noise $\boldsymbol\varepsilon$, which knows nothing about materials. Right: the same points after $\mathbf z=\boldsymbol\mu+\boldsymbol\sigma\odot\boldsymbol\varepsilon$, using the encoder of the β = 10⁻³ network so that the cloud is wide enough to see. Below: the computation graph. Gradients (red) flow back through $\boldsymbol\mu$ and $\boldsymbol\sigma$ to the encoder; $\boldsymbol\varepsilon$ is just an input.</figcaption>
+</figure>
+
+<section class="col" id="kl">
+<h2>6. The KL term, in closed form</h2>
+<p>With a diagonal Gaussian $q$ and a standard-normal prior, the second term needs no sampling at all. Per latent dimension $j$:</p>
+<div class="eq-box">$$\mathrm{KL}\big(q_\phi(\mathbf z\mid\tilde{\mathbf x})\,\|\,\mathcal N(\mathbf 0,\mathbf I)\big) = \sum_{j=1}^{J} \Big[\ \underbrace{\tfrac12\mu_j^2}_{\text{pull to the centre}} \;+\; \underbrace{\tfrac12\big(\sigma_j^2 - 1 - \log\sigma_j^2\big)}_{\text{keep the width near 1}}\ \Big]$$</div>
+<p>which is the familiar $-\tfrac12\sum_j(1+\log\sigma_j^2-\mu_j^2-\sigma_j^2)$. Computing it exactly lowers the variance of the gradient estimate. The two parts have a clear meaning: codes are pulled toward the origin, and clouds are kept from shrinking to points (the term $-\log\sigma^2$ explodes as $\sigma\to0$).</p>
+</section>
+<figure class="wide">
+ <div class="pair">
+  <div><div class="plot" id="kl-plot"></div></div>
+  <div>
+   <div class="ctl"><label><span>μ = <b id="v-km"></b></span><input type="range" id="k-m" min="-3" max="3" step="0.05" value="1.4"></label>
+   <label><span>σ = <b id="v-ks"></b></span><input type="range" id="k-s" min="0.05" max="2.5" step="0.01" value="0.35"></label></div>
+   <div id="kl-bars"></div>
+  </div>
+ </div>
+ <figcaption>Figure 5. One latent dimension. Grey: the prior $\mathcal N(0,1)$. Red: $q=\mathcal N(\mu,\sigma^2)$. The bars show the two terms of the KL; both vanish only when $q$ equals the prior.</figcaption>
+</figure>
+
+<section class="col" id="loss">
+<h2>7. The loss: reconstruction plus a regulariser</h2>
+<p>Now take the autoencoder reading. With the Gaussian decoder, $-\log p_\theta(\tilde{\mathbf x}\mid\mathbf z) = \frac{1}{2\sigma^2_{\text{dec}}}\lVert\tilde{\mathbf x}-f_\theta(\mathbf z)\rVert^2 + \text{const}$. So minimising $-\text{ELBO}$ is minimising</p>
+$$\frac{1}{2\sigma_{\text{dec}}^2}\,\mathbb E_q\lVert\tilde{\mathbf x}-f_\theta(\mathbf z)\rVert^2 + \mathrm{KL}(q_\phi\,\|\,p).$$
+<p>Multiply by $2\sigma^2_{\text{dec}}$ and write $D(\mathbf z)=f_\theta(\mathbf z)$: this is exactly the loss of the Ashby VAE,</p>
+<div class="eq-box">$$\mathcal L = \sum_i \lVert\tilde{\mathbf x}_i - D(\mathbf z_i)\rVert^2 + \beta\sum_i \mathrm{KL}\big(q_\phi(\mathbf z\mid\tilde{\mathbf x}_i)\,\|\,\mathcal N(\mathbf 0,\mathbf I)\big)$$ $$\beta = 2\sigma^2_{\text{dec}} = 4.5\times10^{-5}.$$</div>
+<p>So β is not a magic knob: it is the noise level we assume on the data. β = 4.5×10⁻⁵ means $\sigma_{\text{dec}}\approx0.0047$ in normalised units. Multiply by the data ranges (5.4 decades of $E$, 2.2 of $\rho$) and the model expects errors of about <b>±6 % on E</b> and <b>±2.4 % on ρ</b>. The network on this page reaches <span id="err-sum2">…</span>: the same order, as the maths predicts.</p>
+<p>A plain autoencoder keeps only the first term, with a deterministic code. It reconstructs well but nothing organises the space between the codes. The KL term is what makes the latent plane continuous and centred, so that a point <i>between</i> two materials still decodes to something sensible.</p>
+</section>
+
+<section class="wide" id="beta">
+<div class="col" style="padding:0"><h2>8. The β explorer</h2>
+<p>The same network, the same 22 materials, the same 10,000 Adam steps, trained at five values of β. Pick one and watch the latent clouds, the reconstructions and the two halves of the loss.</p></div>
+<div class="ctl" role="group" aria-label="Choose beta" id="beta-btns"></div>
+<div class="pair"><div class="plot" id="beta-lat"></div><div class="plot" id="beta-ash"></div></div>
+<div class="read" id="beta-read" style="margin-top:12px"></div>
+<div class="pair" style="margin-top:14px"><div id="beta-bars"></div><div class="plot" id="beta-loss"></div></div>
+<p class="cap">Figure 6. Left: encoder clouds (2σ ellipses) of each material over the decoded log E field, with the prior's 2σ circle. Right: each material's true position (dot) joined to its reconstruction $D(\boldsymbol\mu_i)$ (cross). Bottom left: mean reconstruction error and KL per material for the five networks, on log-scaled bars. Bottom right: training curves of the reconstruction term and of β·KL.</p>
+</section>
+
+<section class="col" id="use">
+<h2>9. Using the map</h2>
+<h3>Walking between materials</h3>
+<p>Because the latent space is continuous, the straight line between two codes is a path of plausible materials. On the Ashby chart that path is generally <i>curved</i>: the decoder bends it to stay where materials live, rather than cutting through empty property space.</p>
+</section>
+<figure class="wide">
+ <div class="ctl"><label><span>From</span><select id="in-a"></select></label><label><span>To</span><select id="in-b"></select></label><label style="flex:2 1 220px"><span>Position along the path, t = <b id="v-t"></b></span><input type="range" id="in-t" min="0" max="1" step="0.01" value="0.5"></label></div>
+ <div class="pair"><div class="plot" id="in-lat"></div><div class="plot" id="in-ash"></div></div>
+ <div class="read" id="in-read"></div>
+ <figcaption>Figure 7. Latent interpolation $\mathbf z(t)=(1-t)\boldsymbol\mu_A+t\boldsymbol\mu_B$ (left) and its decoded path $D(\mathbf z(t))$ (right, solid), compared with the straight line in log property space (dashed).</figcaption>
+</figure>
+<section class="col">
+<h3>Selecting a material by gradient descent</h3>
+<p>For an index $M=E^a/\rho$ (tie: $a=1$, beam: $a=\tfrac12$, panel: $a=\tfrac13$), the chapter searches the latent plane with the decoder frozen:</p>
+<div class="eq-box">$$\min_{\mathbf z}\; f(\mathbf z) = -\log M\big(D(\mathbf z)\big) + \lambda\lVert\mathbf z\rVert^2 + \mu\,\min_k\lVert\mathbf z-\mathbf z_k\rVert^2,$$</div>
+<p>with $\lambda = 10^{-3}$ keeping $\mathbf z$ near the prior and the <b>proximity penalty</b> $\mu$ keeping it near real materials. Adam (step 0.05, up to 600 iterations) runs from 35 starts, codes are clamped to the observed range, and the answer is the nearest real material. Click anywhere on the map to launch your own walk.</p>
+</section>
+<figure class="wide">
+ <div class="ctl" role="group" aria-label="Design case"><button data-c="bar" aria-pressed="true">Tie / bar  E/ρ</button><button data-c="beam" aria-pressed="false">Beam  E<sup>½</sup>/ρ</button><button data-c="panel" aria-pressed="false">Panel  E<sup>⅓</sup>/ρ</button><button id="op-prox" aria-pressed="true">Proximity penalty μ = 3</button><button id="op-multi">Run 35 starts</button></div>
+ <div class="pair"><div class="plot" id="op-lat"></div><div class="plot" id="op-ash"></div></div>
+ <div class="read" id="op-read"></div>
+ <figcaption>Figure 8. Left: the latent plane coloured by the decoded index $\log M$ (brighter is better), with gradient walks. Right: decoded walks on the Ashby chart, with the iso-index line through the best point (slope $1/a$). Turn the proximity penalty off to see walks run into empty space and propose materials that do not exist.</figcaption>
+</figure>
+
+<section class="col" id="lim">
+<h2>10. What the map can and cannot tell you</h2>
+<p><b>It reproduces Ashby.</b> In the original study, most single-index cases of the Ansys/Granta <i>Performance Indices</i> booklet (ties, beams, panels, columns, shafts, flywheels, pressure vessels, springs) return the exact chart winner. Close calls, such as the beam where silicon carbide beats pine by under 10 %, flip between trainings and should be read as a shortlist.</p>
+<p><b>It can invent.</b> Without the proximity term, the bar search ends near 260 GPa at 1,540 kg/m³, about five times stiffer than CFRP at that density. The decoder extrapolates smoothly; smooth is not the same as physical.</p>
+<p><b>It is small.</b> Errors are training-set errors: with 22 points there is no meaningful test split. Thermal shock, a four-property index with scarce data, is the case where the method fails to match the exact ranking. A fixed 2-D latent space also gave unphysical results for three-property cases; setting the latent dimension equal to the number of properties fixed them.</p>
+<p><b>The index is still a choice.</b> The spring index $\sigma_y^2/E$ selects natural rubber, consistent with its yield-based assumption, but blind to fatigue and creep. The VAE makes the search continuous; it does not choose the question.</p>
+<h3>Four ideas to keep</h3>
+<ol>
+<li>A VAE is a generative model $p(\mathbf z)\,p_\theta(\mathbf x\mid\mathbf z)$ whose evidence is intractable.</li>
+<li>The ELBO is evidence minus a KL gap; maximising it fits the model and the approximate posterior together.</li>
+<li>The reparameterisation trick makes sampling differentiable; the Gaussian KL comes in closed form.</li>
+<li>The loss is reconstruction plus β·KL, where β = 2σ²<sub>dec</sub> is the assumed noise. Too small: a patchy map. Too large: posterior collapse.</li>
+</ol>
+</section>
+
+<section class="col" id="app">
+<h2>Appendix</h2>
+<h3>A. Deriving the ELBO identity</h3>
+<p>For any $q$ with the same support, using $p_\theta(\mathbf x,\mathbf z)=p_\theta(\mathbf z\mid\mathbf x)\,p_\theta(\mathbf x)$:</p>
+$$\begin{aligned}
+\mathrm{KL}\big(q\,\|\,p_\theta(\mathbf z\mid\mathbf x)\big) &= \mathbb E_q[\log q(\mathbf z)] - \mathbb E_q[\log p_\theta(\mathbf z\mid\mathbf x)]\\
+&= \mathbb E_q[\log q(\mathbf z)] - \mathbb E_q[\log p_\theta(\mathbf x,\mathbf z)] + \log p_\theta(\mathbf x)\\
+\Rightarrow\ \log p_\theta(\mathbf x) &= \underbrace{\mathbb E_q[\log p_\theta(\mathbf x,\mathbf z)-\log q(\mathbf z)]}_{\text{ELBO}} + \mathrm{KL}\big(q\,\|\,p_\theta(\mathbf z\mid\mathbf x)\big).
+\end{aligned}$$
+<p>Splitting $\log p_\theta(\mathbf x,\mathbf z)=\log p_\theta(\mathbf x\mid\mathbf z)+\log p(\mathbf z)$ inside the ELBO gives the “reconstruction minus KL to the prior” form of section 4.</p>
+<h3>B. KL between a diagonal Gaussian and the standard normal</h3>
+<p>For one dimension, $q=\mathcal N(\mu,\sigma^2)$ and $p=\mathcal N(0,1)$:</p>
+$$\mathbb E_q[\log q] = -\tfrac12\log(2\pi\sigma^2)-\tfrac12,$$ $$\mathbb E_q[\log p] = -\tfrac12\log 2\pi-\tfrac12\,\mathbb E_q[z^2] = -\tfrac12\log2\pi-\tfrac12(\mu^2+\sigma^2).$$
+$$\mathrm{KL}(q\,\|\,p)=\mathbb E_q[\log q]-\mathbb E_q[\log p] = \tfrac12\big(\mu^2+\sigma^2-1-\log\sigma^2\big).$$
+<p>Dimensions are independent under a diagonal $q$, so the KL is the sum over $j$.</p>
+<h3>C. The network on this page</h3>
+<p>Encoder $2\to250\ \text{ReLU}\to4$; decoder $2\to250\ \text{ReLU}\to2\ \text{sigmoid}$; He initialisation; Adam, learning rate $2\times10^{-3}$, 10,000 full-batch steps, one $\boldsymbol\varepsilon$ per material per step. This follows the book's <code>train_vae.py</code> (seed 3 reproduces the book's network). The original notebook reported 5.5 % / 2.8 % mean error on E / ρ; this re-implementation gives slightly different numbers.</p>
+<h3>References</h3>
+<ul style="font-size:15px">
+<li>D. P. Kingma, M. Welling. <i>Auto-Encoding Variational Bayes</i>. arXiv:1312.6114, 2013.</li>
+<li>M. N. Bernstein. <a href="https://mbernste.github.io/posts/vae/">Variational autoencoders</a>, 2023. Storyline and notation of sections 2–7.</li>
+<li><a href="https://materialsandtheenvironment.github.io/book/ch2-latent-maps.html">Ashby's Maps, Renewed</a>, chapter 2 of <i>Materials &amp; the Environment</i>. Dataset, normalisation, loss, latent search.</li>
+<li>A. Cobo-Urios, Á. Silva-Vilela-Caridade, J. Morlier. <a href="https://mid2supaero.github.io/ashby-maps-renewed/">Ashby's Maps, Renewed</a>, ISAE-SUPAERO. Original method and extended performance-index cases.</li>
+<li>M. F. Ashby. <i>Materials Selection in Mechanical Design</i>. Butterworth-Heinemann.</li>
+</ul>
+</section>
+</main>
+<footer class="wide" style="border-top:1px solid var(--rule);margin-top:50px;padding:18px;font:13px var(--sans);color:var(--muted)">Interactive explainer. All figures computed live in the browser from the trained weights.</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script>
+{
+/* ---------- maths ---------- */
+try{renderMathInElement(document.body,{delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],throwOnError:false});}catch(e){}
+
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const cv=v=>getComputedStyle(document.body).getPropertyValue(v).trim();
+const FAM={"Metals & alloys":"#3b6ea8","Technical ceramics":"#8a55b8","Composites":"#d1495b","Polymers":"#d99a1e","Elastomers":"#00838f","Foams":"#4f9e66","Natural materials":"#9a7048"};
+const BETAS=["0","4.5×10⁻⁵","10⁻³","10⁻²","10⁻¹"];
+const fmtE=v=>v>=10?d3.format(",.0f")(v):v>=1?d3.format(".2~f")(v):d3.format(".2~g")(v);
+const fmtR=v=>d3.format(",.0f")(v);
+let D=null, M0=null;
+const sig=x=>1/(1+Math.exp(-x));
+function net(P,a,b){const H=P.b1.length,k=P.b2.length,o=P.b2.slice();for(let j=0;j<H;j++){const v=a*P.W1[0][j]+b*P.W1[1][j]+P.b1[j];if(v>0){const w=P.W2[j];for(let q=0;q<k;q++)o[q]+=v*w[q];}}return o;}
+function decode(m,z0,z1){const o=net(m.dec,z0,z1);return[sig(o[0])*(D.hi[0]-D.lo[0])+D.lo[0],sig(o[1])*(D.hi[1]-D.lo[1])+D.lo[1]];}
+function encode(m,lE,lR){const o=net(m.enc,(lE-D.lo[0])/(D.hi[0]-D.lo[0]),(lR-D.lo[1])/(D.hi[1]-D.lo[1]));return{mu:[o[0],o[1]],lv:[o[2],o[3]]};}
+const ZR=3;
+
+/* ---------- panels ---------- */
+function panelSize(host,maxIn=420){const w=host.clientWidth||320;const m={t:12,r:12,b:40,l:46};const inner=Math.max(160,Math.min(w-m.l-m.r,maxIn));return{w:inner+m.l+m.r,h:inner+m.t+m.b,m,inner};}
+function latent(host,{title="Latent space"}={}){
+  const s=panelSize(host);host.innerHTML="";host.style.height=s.h+"px";
+  const dpr=window.devicePixelRatio||1;const canvas=document.createElement("canvas");canvas.width=s.w*dpr;canvas.height=s.h*dpr;canvas.style.width=s.w+"px";canvas.style.height=s.h+"px";host.appendChild(canvas);
+  const svg=d3.select(host).append("svg").attr("width",s.w).attr("height",s.h).attr("viewBox",`0 0 ${s.w} ${s.h}`).style("width",s.w+"px");
+  const x=d3.scaleLinear([-ZR,ZR],[s.m.l,s.m.l+s.inner]),y=d3.scaleLinear([-ZR,ZR],[s.m.t+s.inner,s.m.t]);
+  svg.append("g").attr("class","axis").attr("transform",`translate(0,${s.m.t+s.inner})`).call(d3.axisBottom(x).ticks(6));
+  svg.append("g").attr("class","axis").attr("transform",`translate(${s.m.l},0)`).call(d3.axisLeft(y).ticks(6));
+  svg.append("text").attr("x",s.m.l+s.inner/2).attr("y",s.h-6).attr("text-anchor","middle").text("z₁");
+  svg.append("text").attr("x",12).attr("y",s.m.t+s.inner/2).attr("text-anchor","middle").attr("transform",`rotate(-90 12 ${s.m.t+s.inner/2})`).text("z₂");
+  svg.append("text").attr("class","lab").attr("x",s.m.l+6).attr("y",s.m.t+16).text(title);
+  const ctx=canvas.getContext("2d");ctx.scale(dpr,dpr);
+  return{svg,ctx,x,y,s,host};
+}
+const fieldCache=new Map();
+function field(m,kind,N=80){
+  const key=m.beta+kind+N;if(fieldCache.has(key))return fieldCache.get(key);
+  const v=new Float32Array(N*N);
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){const z0=-ZR+2*ZR*(i+.5)/N,z1=ZR-2*ZR*(j+.5)/N;const o=decode(m,z0,z1);
+    v[j*N+i]=kind==="E"?o[0]:kind==="rho"?o[1]:kind==="spec"?o[0]-o[1]:kind.startsWith("idx")?(+kind.slice(3))*(o[0]+9)-o[1]:o[0];}
+  const r={v,N,min:d3.min(v),max:d3.max(v)};fieldCache.set(key,r);return r;
+}
+function paintField(P,f,interp=d3.interpolateViridis,alpha=.9){
+  const off=document.createElement("canvas");off.width=f.N;off.height=f.N;const c=off.getContext("2d"),img=c.createImageData(f.N,f.N);
+  for(let k=0;k<f.v.length;k++){const t=(f.v[k]-f.min)/(f.max-f.min||1);const col=d3.rgb(interp(t));img.data[4*k]=col.r;img.data[4*k+1]=col.g;img.data[4*k+2]=col.b;img.data[4*k+3]=255*alpha;}
+  c.putImageData(img,0,0);P.ctx.imageSmoothingEnabled=true;P.ctx.drawImage(off,P.s.m.l,P.s.m.t,P.s.inner,P.s.inner);
+}
+function priorCircles(P,g){[1,2].forEach(r=>g.append("ellipse").attr("cx",P.x(0)).attr("cy",P.y(0)).attr("rx",P.x(r)-P.x(0)).attr("ry",P.y(0)-P.y(r)).attr("fill","none").attr("stroke",cv("--ink")).attr("stroke-dasharray","3 4").attr("opacity",.55));}
+function famLabels(svg,pts,fx,fy){const L=[...d3.group(pts,p=>p.f)].map(([f,a])=>({f,x:d3.mean(a,fx),y:d3.mean(a,fy)-11,w:f.length*6.3}));
+  for(let it=0;it<60;it++){let mv=false;for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const A=L[i],B=L[j],dy=A.y-B.y;if(Math.abs(A.x-B.x)<(A.w+B.w)/2&&Math.abs(dy)<14){const d=(14-Math.abs(dy))/2+.5,sg=dy<0||(dy===0&&i<j)?-1:1;A.y+=sg*d;B.y-=sg*d;mv=true;}}if(!mv)break;}
+  L.forEach(l=>svg.append("text").attr("class","lab").attr("x",l.x).attr("y",l.y).attr("text-anchor","middle").style("fill",FAM[l.f]).text(l.f));}
+function ashby(host,{title="Ashby chart: E against ρ"}={}){
+  const s=panelSize(host);host.innerHTML="";host.style.height=s.h+"px";
+  const svg=d3.select(host).append("svg").attr("width",s.w).attr("height",s.h).attr("viewBox",`0 0 ${s.w} ${s.h}`).style("width",s.w+"px");
+  const x=d3.scaleLog([20,20000],[s.m.l,s.m.l+s.inner]),y=d3.scaleLog([3e-4,3e3],[s.m.t+s.inner,s.m.t]);
+  const xt=[10,100,1000,10000].filter(v=>v>=20),yt=[1e-3,1e-2,1e-1,1,10,100,1000];
+  svg.append("g").selectAll("line").data(xt).join("line").attr("x1",x).attr("x2",x).attr("y1",s.m.t).attr("y2",s.m.t+s.inner).attr("stroke",cv("--rule"));
+  svg.append("g").selectAll("line").data(yt).join("line").attr("y1",y).attr("y2",y).attr("x1",s.m.l).attr("x2",s.m.l+s.inner).attr("stroke",cv("--rule"));
+  svg.append("g").attr("class","axis").attr("transform",`translate(0,${s.m.t+s.inner})`).call(d3.axisBottom(x).tickValues(xt).tickFormat(d3.format("~s")));
+  svg.append("g").attr("class","axis").attr("transform",`translate(${s.m.l},0)`).call(d3.axisLeft(y).tickValues(yt).tickFormat(d3.format("~g")));
+  svg.append("text").attr("x",s.m.l+s.inner/2).attr("y",s.h-6).attr("text-anchor","middle").text("Density ρ (kg/m³)");
+  svg.append("text").attr("x",12).attr("y",s.m.t+s.inner/2).attr("text-anchor","middle").attr("transform",`rotate(-90 12 ${s.m.t+s.inner/2})`).text(s.inner>300?"Young's modulus E (GPa)":"E (GPa)");
+  svg.append("text").attr("class","lab").attr("x",s.m.l+6).attr("y",s.m.t+16).text(title);
+  const clip="c"+Math.random().toString(36).slice(2);svg.append("clipPath").attr("id",clip).append("rect").attr("x",s.m.l).attr("y",s.m.t).attr("width",s.inner).attr("height",s.inner);
+  const g=svg.append("g").attr("clip-path",`url(#${clip})`);
+  return{svg,g,x,y,s,host};
+}
+function ashbyMats(A,{labels=true,r=4.5,op=1}={}){
+  A.g.append("g").selectAll("circle").data(D.mats).join("circle").attr("cx",d=>A.x(d.rho)).attr("cy",d=>A.y(d.E)).attr("r",r).attr("fill",d=>FAM[d.f]).attr("opacity",op).attr("stroke",cv("--bg")).attr("stroke-width",1).append("title").text(d=>`${d.n}: E = ${d.E} GPa, ρ = ${d.rho} kg/m³`);
+  if(labels)famLabels(A.svg,D.mats,d=>A.x(d.rho),d=>A.y(d.E));
+}
+function latentMats(P,m,{labels=true,r=5}={}){
+  const pts=D.mats.map((d,i)=>({...d,z:m.mu[i]}));
+  P.svg.append("g").selectAll("circle").data(pts).join("circle").attr("cx",d=>P.x(d.z[0])).attr("cy",d=>P.y(d.z[1])).attr("r",r).attr("fill",d=>FAM[d.f]).attr("stroke","#fff").attr("stroke-width",1.3).append("title").text(d=>d.n);
+  if(labels)famLabels(P.svg,pts,d=>P.x(d.z[0]),d=>P.y(d.z[1]));
+}
+const clampZ=v=>Math.max(-ZR,Math.min(ZR,v));
+function nearestMat(m,z){let bi=0,bd=1e9;m.mu.forEach((q,i)=>{const d=(q[0]-z[0])**2+(q[1]-z[1])**2;if(d<bd){bd=d;bi=i;}});return{i:bi,d2:bd};}
+function cross(g,x,y,col,size=5,w=2){g.append("path").attr("d",`M${x-size},${y-size}L${x+size},${y+size}M${x-size},${y+size}L${x+size},${y-size}`).attr("stroke",col).attr("stroke-width",w);}
+function redrawOnResize(el,fn){let w=0;const ro=new ResizeObserver(()=>{const n=el.clientWidth;if(Math.abs(n-w)>2){w=n;fn();}});ro.observe(el);}
+function hbars(host,rows,{max,fmt=d3.format(".3~f")}){host.innerHTML=rows.map(r=>`<div style="font:13.5px var(--sans);margin:8px 0"><div style="display:flex;justify-content:space-between;gap:10px"><span>${r.label}</span><b>${fmt(r.v)}</b></div><div style="height:12px;margin-top:3px;background:var(--panel);border-radius:3px"><div style="height:100%;width:${Math.max(.5,Math.min(100,100*Math.abs(r.v)/max))}%;background:${r.col};border-radius:3px;transition:width .15s"></div></div></div>`).join("");}
+
+/* ---------- Figure 3: toy ELBO (no data needed) ---------- */
+const S2=.5,lnN=(z,m,v)=>-.5*Math.log(2*Math.PI*v)-(z-m)**2/(2*v);
+const klG=(m1,v1,m2,v2)=>.5*(Math.log(v2/v1)+(v1+(m1-m2)**2)/v2-1);
+function drawElbo(){
+  const host=$("#elbo-plot"),w=host.clientWidth||320,h=Math.min(300,Math.max(220,w*.62)),m={t:14,r:12,b:34,l:12};
+  host.innerHTML="";host.style.height=h+"px";
+  const X=+$("#e-x").value,qm=+$("#e-m").value,qs=+$("#e-s").value;$("#v-x").textContent=X.toFixed(2);$("#v-m").textContent=qm.toFixed(2);$("#v-s").textContent=qs.toFixed(2);
+  const pm=X/(1+S2),pv=S2/(1+S2);
+  const svg=d3.select(host).append("svg").attr("width",w).attr("height",h);
+  const x=d3.scaleLinear([-4,4],[m.l,w-m.r]),zs=d3.range(-4,4.001,.04);
+  const curves=[{f:z=>Math.exp(lnN(z,0,1)),c:cv("--muted"),d:null,fill:.12,lab:"prior p(z)"},{f:z=>Math.exp(lnN(z,pm,pv)),c:cv("--ink"),d:"5 4",fill:0,lab:"posterior p(z|x)"},{f:z=>Math.exp(lnN(z,qm,qs*qs)),c:"#e3120b",d:null,fill:.18,lab:"q(z)"}];
+  const ymax=d3.max(curves,c=>d3.max(zs,c.f));const y=d3.scaleLinear([0,ymax*1.1],[h-m.b,m.t]);
+  svg.append("g").attr("class","axis").attr("transform",`translate(0,${h-m.b})`).call(d3.axisBottom(x).ticks(8));
+  svg.append("text").attr("x",w-m.r).attr("y",h-4).attr("text-anchor","end").text("z");
+  curves.forEach(c=>{const pts=zs.map(z=>[x(z),y(c.f(z))]);if(c.fill)svg.append("path").attr("d",d3.area().x(d=>d[0]).y0(y(0)).y1(d=>d[1])(pts)).attr("fill",c.c).attr("opacity",c.fill);
+    svg.append("path").attr("d",d3.line()(pts)).attr("fill","none").attr("stroke",c.c).attr("stroke-width",2).attr("stroke-dasharray",c.d);
+    const zp=zs[d3.maxIndex(zs,c.f)];svg.append("text").attr("class","lab").attr("x",x(zp)).attr("y",y(c.f(zp))-6).attr("text-anchor","middle").style("fill",c.c).text(c.lab);});
+  svg.append("line").attr("x1",x(X)).attr("x2",x(X)).attr("y1",y(0)).attr("y2",y(0)+8).attr("stroke",cv("--slate")).attr("stroke-width",3);
+  const nlp=-lnN(X,0,1+S2),gap=klG(qm,qs*qs,pm,pv);
+  hbars($("#elbo-bars"),[{label:"−log p(x)  (fixed by the data)",v:nlp,col:cv("--slate")},{label:"KL(q ‖ p(z|x))  (the gap)",v:gap,col:"#e3120b"},{label:"−ELBO = sum  (what we minimise)",v:nlp+gap,col:cv("--ink")}],{max:Math.max(6,nlp+gap),fmt:d3.format(".3f")});
+}
+let fitAnim=null;
+$("#e-fit").onclick=()=>{cancelAnimationFrame(fitAnim);let k=0;const step=()=>{const X=+$("#e-x").value,pm=X/(1+S2),pv=S2/(1+S2);let m=+$("#e-m").value,s=+$("#e-s").value;
+  const ls=Math.log(s);m-=.12*(m-pm)/pv;const nls=ls-.08*(-1+s*s/pv);$("#e-m").value=m;$("#e-s").value=Math.exp(nls);drawElbo();if(++k<90&&(Math.abs(m-pm)>1e-3||Math.abs(s*s-pv)>1e-3))fitAnim=requestAnimationFrame(step);};step();};
+["#e-x","#e-m","#e-s"].forEach(id=>$(id).addEventListener("input",drawElbo));
+redrawOnResize($("#elbo-plot"),drawElbo);
+
+/* ---------- Figure 5: KL ---------- */
+function drawKL(){
+  const host=$("#kl-plot"),w=host.clientWidth||320,h=Math.min(280,Math.max(200,w*.58)),m={t:14,r:12,b:34,l:12};
+  host.innerHTML="";host.style.height=h+"px";
+  const mu=+$("#k-m").value,s=+$("#k-s").value;$("#v-km").textContent=mu.toFixed(2);$("#v-ks").textContent=s.toFixed(2);
+  const svg=d3.select(host).append("svg").attr("width",w).attr("height",h);
+  const x=d3.scaleLinear([-4.5,4.5],[m.l,w-m.r]),zs=d3.range(-4.5,4.501,.03);
+  const fp=z=>Math.exp(lnN(z,0,1)),fq=z=>Math.exp(lnN(z,mu,s*s));
+  const y=d3.scaleLinear([0,Math.max(fp(0),fq(mu))*1.12],[h-m.b,m.t]);
+  svg.append("g").attr("class","axis").attr("transform",`translate(0,${h-m.b})`).call(d3.axisBottom(x).ticks(9));
+  [[fp,cv("--muted"),.15,"prior 𝒩(0,1)"],[fq,"#e3120b",.2,"q"]].forEach(([f,c,o,l])=>{const pts=zs.map(z=>[x(z),y(f(z))]);svg.append("path").attr("d",d3.area().x(d=>d[0]).y0(y(0)).y1(d=>d[1])(pts)).attr("fill",c).attr("opacity",o);svg.append("path").attr("d",d3.line()(pts)).attr("fill","none").attr("stroke",c).attr("stroke-width",2);
+    const zp=zs[d3.maxIndex(zs,f)];svg.append("text").attr("class","lab").attr("x",x(zp)).attr("y",Math.max(m.t+10,y(f(zp))-6)).attr("text-anchor","middle").style("fill",c).text(l);});
+  const a=.5*mu*mu,b=.5*(s*s-1-Math.log(s*s));
+  hbars($("#kl-bars"),[{label:"½ μ²  (distance from the centre)",v:a,col:cv("--slate")},{label:"½ (σ² − 1 − log σ²)  (width mismatch)",v:b,col:"#d99a1e"},{label:"KL(q ‖ 𝒩(0,1))",v:a+b,col:"#e3120b"}],{max:Math.max(5,a+b),fmt:d3.format(".3f")});
+}
+["#k-m","#k-s"].forEach(id=>$(id).addEventListener("input",drawKL));
+redrawOnResize($("#kl-plot"),drawKL);
+
+/* ---------- reparam computation graph (static) ---------- */
+(()=>{const g=d3.select("#rep-graph"),ink=cv("--ink"),mut=cv("--muted"),red="#e3120b";
+  const N=[["x̃",40,60,"in"],["encoder h_φ",165,60,"box"],["μ",295,28,"c"],["σ",295,94,"c"],["ε ~ 𝒩(0, I)",440,128,"in"],["z = μ + σ⊙ε",440,60,"box"],["decoder D_θ",610,60,"box"],["loss ℒ(θ, φ)",775,60,"out"]];
+  const pos=Object.fromEntries(N.map(n=>[n[0],n]));
+  const E=[["x̃","encoder h_φ"],["encoder h_φ","μ"],["encoder h_φ","σ"],["μ","z = μ + σ⊙ε"],["σ","z = μ + σ⊙ε"],["ε ~ 𝒩(0, I)","z = μ + σ⊙ε"],["z = μ + σ⊙ε","decoder D_θ"],["decoder D_θ","loss ℒ(θ, φ)"]];
+  g.append("defs").html(`<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="${mut}"/></marker><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="${red}"/></marker>`);
+  const W=n=>n[3]==="c"?16:n[0].length*3.9+18;
+  E.forEach(([a,b])=>{const A=pos[a],B=pos[b];if(a.startsWith("ε")){g.append("line").attr("x1",A[1]).attr("y1",A[2]-16).attr("x2",B[1]).attr("y2",B[2]+17).attr("stroke",mut).attr("stroke-width",1.5).attr("marker-end","url(#ar)");return;}const x1=A[1]+W(A),x2=B[1]-W(B);g.append("line").attr("x1",x1).attr("y1",A[2]).attr("x2",x2).attr("y2",B[2]).attr("stroke",mut).attr("stroke-width",1.5).attr("marker-end","url(#ar)");
+    if(a!=="ε ~ 𝒩(0, I)"&&a!=="x̃")g.append("line").attr("x1",x2-4).attr("y1",B[2]+7).attr("x2",x1+4).attr("y2",A[2]+7).attr("stroke",red).attr("stroke-width",1.5).attr("stroke-dasharray","4 3").attr("marker-end","url(#arr)");});
+  N.forEach(n=>{const w=W(n);if(n[3]==="c")g.append("circle").attr("cx",n[1]).attr("cy",n[2]).attr("r",16).attr("fill",cv("--panel")).attr("stroke",ink);else g.append("rect").attr("x",n[1]-w).attr("y",n[2]-16).attr("width",2*w).attr("height",32).attr("rx",n[3]==="in"?16:5).attr("fill",n[3]==="in"?"none":cv("--panel")).attr("stroke",n[0].startsWith("ε")?cv("--slate"):ink).attr("stroke-dasharray",n[0].startsWith("ε")?"4 3":null);
+    g.append("text").attr("x",n[1]).attr("y",n[2]+5).attr("text-anchor","middle").style("font","14px Inter,sans-serif").style("fill",ink).text(n[0]);});
+  g.append("text").attr("x",560).attr("y",128).style("font","12.5px Inter,sans-serif").style("fill",red).text("gradient path (backprop)");
+})();
+
+/* ---------- data-driven figures ---------- */
+function readHero(z,o){const nm=nearestMat(M0,z);const d=D.mats[nm.i];
+  $("#hero-read").innerHTML=`<b>z = (${z[0].toFixed(2)}, ${z[1].toFixed(2)})</b> decodes to <b>E ≈ ${fmtE(10**o[0])} GPa</b>, <b>ρ ≈ ${fmtR(10**o[1])} kg/m³</b> (E/ρ ≈ ${d3.format(".3~s")(10**(o[0]+9-o[1]))} m²/s²). Nearest real material in latent space: <span style="color:${FAM[d.f]}">●</span> ${d.n}.`;}
+let heroF="E",heroZ=[-1.1,-.05];
+function drawHero(){
+  const P=latent($("#hero-lat"),{title:"Latent space, z ∈ ℝ²"});paintField(P,field(M0,heroF));latentMats(P,M0);
+  const A=ashby($("#hero-ash"));ashbyMats(A);
+  const mk=P.svg.append("g"),ak=A.g.append("g");
+  const upd=z=>{heroZ=z;const o=decode(M0,z[0],z[1]);mk.selectAll("*").remove();ak.selectAll("*").remove();
+    mk.append("circle").attr("cx",P.x(z[0])).attr("cy",P.y(z[1])).attr("r",9).attr("fill","none").attr("stroke","#fff").attr("stroke-width",3);
+    mk.append("circle").attr("cx",P.x(z[0])).attr("cy",P.y(z[1])).attr("r",9).attr("fill","none").attr("stroke","#e3120b").attr("stroke-width",2);
+    const ax=A.x(10**o[1]),ay=A.y(10**o[0]);ak.append("line").attr("x1",ax).attr("x2",ax).attr("y1",A.s.m.t).attr("y2",A.s.m.t+A.s.inner).attr("stroke","#e3120b").attr("opacity",.35);
+    ak.append("line").attr("y1",ay).attr("y2",ay).attr("x1",A.s.m.l).attr("x2",A.s.m.l+A.s.inner).attr("stroke","#e3120b").attr("opacity",.35);
+    ak.append("circle").attr("cx",ax).attr("cy",ay).attr("r",8).attr("fill","#e3120b").attr("stroke","#fff").attr("stroke-width",2);readHero(z,o);};
+  P.svg.on("pointermove pointerdown",e=>{const [px,py]=d3.pointer(e);upd([clampZ(P.x.invert(px)),clampZ(P.y.invert(py))]);});
+  P.svg.style("touch-action","none");upd(heroZ);
+}
+$$("#hero ~ .ctl button[data-f]").forEach(b=>b.onclick=()=>{heroF=b.dataset.f;$$("button[data-f]").forEach(x=>x.setAttribute("aria-pressed",x===b));drawHero();});
+
+let genPts=[],genNoise=false;
+function drawGen(){
+  const P=latent($("#gen-lat"),{title:"Samples from the prior"});const g=P.svg.append("g");priorCircles(P,g);
+  const A=ashby($("#gen-ash"),{title:"Decoded samples"});ashbyMats(A,{r:5});
+  const sd=Math.sqrt(M0.beta/2);
+  genPts.forEach(p=>{g.append("circle").attr("cx",P.x(p.z[0])).attr("cy",P.y(p.z[1])).attr("r",2.6).attr("fill","#e3120b").attr("opacity",.6);
+    const o=decode(M0,p.z[0],p.z[1]);let lE=o[0],lR=o[1];if(genNoise){lE+=sd*p.n[0]*(D.hi[0]-D.lo[0]);lR+=sd*p.n[1]*(D.hi[1]-D.lo[1]);}
+    A.g.append("circle").attr("cx",A.x(10**lR)).attr("cy",A.y(10**lE)).attr("r",2.6).attr("fill","#e3120b").attr("opacity",.55);});
+}
+$("#gen-go").onclick=()=>{const r=d3.randomNormal();for(let i=0;i<300;i++)genPts.push({z:[r(),r()],n:[r(),r()]});drawGen();};
+$("#gen-clear").onclick=()=>{genPts=[];drawGen();};
+$("#gen-noise").onclick=e=>{genNoise=!genNoise;e.currentTarget.setAttribute("aria-pressed",genNoise);drawGen();};
+
+let repPts=[];
+function drawRep(){
+  const m=D.models[2],i=+$("#rep-mat").value||0,mu=m.mu[i],sd=m.logvar[i].map(l=>Math.exp(.5*l));
+  const P=latent($("#rep-eps"),{title:"Noise ε ~ 𝒩(0, I)"});const g=P.svg.append("g");priorCircles(P,g);
+  repPts.forEach(e=>g.append("circle").attr("cx",P.x(e[0])).attr("cy",P.y(e[1])).attr("r",2.6).attr("fill",cv("--slate")).attr("opacity",.7));
+  const Q=latent($("#rep-z"),{title:"z = μ + σ ⊙ ε  (β = 10⁻³ encoder)"});
+  paintField(Q,field(m,"E"),d3.interpolateViridis,.35);latentMats(Q,m,{labels:false,r:3.5});
+  const h=Q.svg.append("g");
+  h.append("ellipse").attr("cx",Q.x(mu[0])).attr("cy",Q.y(mu[1])).attr("rx",Q.x(2*sd[0])-Q.x(0)).attr("ry",Q.y(0)-Q.y(2*sd[1])).attr("fill","none").attr("stroke","#e3120b").attr("stroke-width",1.5);
+  repPts.forEach(e=>h.append("circle").attr("cx",Q.x(mu[0]+sd[0]*e[0])).attr("cy",Q.y(mu[1]+sd[1]*e[1])).attr("r",2.6).attr("fill","#e3120b").attr("opacity",.7));
+  h.append("text").attr("class","lab").attr("x",Q.x(mu[0])).attr("y",Q.y(mu[1]+2*sd[1])-6).attr("text-anchor","middle").text(`${D.mats[i].n}: σ = (${sd[0].toFixed(3)}, ${sd[1].toFixed(3)})`);
+}
+$("#rep-go").onclick=()=>{const r=d3.randomNormal();for(let k=0;k<60;k++)repPts.push([r(),r()]);if(repPts.length>400)repPts=repPts.slice(-400);drawRep();};
+$("#rep-mat").onchange=drawRep;
+
+let betaI=1;
+function drawBeta(){
+  const m=D.models[betaI];
+  $$("#beta-btns button").forEach((b,k)=>b.setAttribute("aria-pressed",k===betaI));
+  const P=latent($("#beta-lat"),{title:`Encoder clouds, β = ${BETAS[betaI]}`});paintField(P,field(m,"E"),d3.interpolateViridis,.55);
+  const g=P.svg.append("g");priorCircles(P,g);
+  D.mats.forEach((d,i)=>{const mu=m.mu[i],sd=m.logvar[i].map(l=>Math.exp(.5*l));
+    g.append("ellipse").attr("cx",P.x(mu[0])).attr("cy",P.y(mu[1])).attr("rx",Math.max(1,P.x(2*sd[0])-P.x(0))).attr("ry",Math.max(1,P.y(0)-P.y(2*sd[1]))).attr("fill",FAM[d.f]).attr("fill-opacity",.18).attr("stroke",FAM[d.f]).attr("stroke-width",1.4);});
+  latentMats(P,m,{labels:betaI<4,r:3.5});
+  const A=ashby($("#beta-ash"),{title:"Reconstructions D(μᵢ)"});
+  D.mats.forEach((d,i)=>{const x1=A.x(d.rho),y1=A.y(d.E),x2=A.x(m.rhorec[i]),y2=A.y(Math.max(3e-4,m.Erec[i]));A.g.append("line").attr("x1",x1).attr("y1",y1).attr("x2",x2).attr("y2",y2).attr("stroke",FAM[d.f]).attr("stroke-width",1.3).attr("opacity",.8);cross(A.g,x2,y2,FAM[d.f],4,1.8);});
+  ashbyMats(A,{labels:false});famLabels(A.svg,D.mats,d=>A.x(d.rho),d=>A.y(d.E));
+  const sdm=d3.mean(m.logvar,l=>Math.exp(.5*l[0]));
+  const TXT=["<b>β = 0: an autoencoder in disguise.</b> Nothing stops the clouds from shrinking to points (mean σ ≈ "+sdm.toFixed(3)+"). Reconstruction is the best of all five, but the codes drift outside the prior and the space between them is not organised.",
+    "<b>β = 4.5×10⁻⁵: the published setting.</b> Tiny clouds, very good reconstruction, and a smooth decoded field. The KL settles above the reconstruction error and keeps the codes inside the prior.",
+    "<b>β = 10⁻³: visible uncertainty.</b> The clouds grow and start to overlap; families stay apart but neighbours inside a family blur together. Errors on E reach tens of percent.",
+    "<b>β = 10⁻²: over-regularised.</b> The model now believes the data are noisy (σ<sub>dec</sub> ≈ 7 % of the range), so it stops resolving materials inside a family and reconstructions drift toward their neighbours.",
+    "<b>β = 10⁻¹: posterior collapse, caught half-way.</b> z₁ has collapsed completely: every cloud has μ₁ ≈ 0 and σ ≈ 1, so that direction carries no information. Only z₂ still orders the materials along one line, and every reconstruction is dragged toward the middle of the chart."];
+  $("#beta-read").innerHTML=TXT[betaI]+` &nbsp;<span style="color:var(--muted)">Mean error: E ${(100*m.recon.E_mean).toFixed(1)} %, ρ ${(100*m.recon.rho_mean).toFixed(1)} %. KL per material ${(m.recon.kl/22).toFixed(2)} nats.</span>`;
+  const metric=(lab,fn,unit)=>{const vals=D.models.map(fn),lo=Math.log10(d3.min(vals)),hi=Math.log10(d3.max(vals));
+    return `<div style="font:600 13px var(--sans);margin:12px 0 4px">${lab}</div>`+vals.map((v,k)=>`<div style="display:grid;grid-template-columns:7.2em 1fr 4.6em;white-space:nowrap;gap:8px;align-items:center;font:12.5px var(--sans);margin:2px 0;${k===betaI?"font-weight:600":"color:var(--muted)"}"><span>β = ${BETAS[k]}</span><div style="height:10px;background:var(--panel);border-radius:3px"><div style="height:100%;width:${8+92*(Math.log10(v)-lo)/(hi-lo||1)}%;background:${k===betaI?"#e3120b":cv("--slate")};border-radius:3px"></div></div><span style="text-align:right">${unit(v)}</span></div>`).join("");};
+  $("#beta-bars").innerHTML=metric("Mean reconstruction error on E",m=>m.recon.E_mean,v=>(100*v).toFixed(1)+" %")+metric("Mean reconstruction error on ρ",m=>m.recon.rho_mean,v=>(100*v).toFixed(1)+" %")+metric("KL per material (nats)",m=>m.recon.kl/22,v=>v.toFixed(2));
+  // loss curves
+  const host=$("#beta-loss"),w=host.clientWidth||320,h=260,mg={t:28,r:12,b:36,l:52};host.innerHTML="";host.style.height=h+"px";
+  const svg=d3.select(host).append("svg").attr("width",w).attr("height",h);
+  const L=m.loss,rec=L.map(d=>[d[0],d[2]]),kl=L.map(d=>[d[0],m.beta*d[3]]).filter(d=>d[1]>0);
+  const all=[...rec,...kl].map(d=>d[1]).filter(v=>v>0);
+  const x=d3.scaleLinear([0,10000],[mg.l,w-mg.r]),y=d3.scaleLog([d3.min(all)*.7,d3.max(all)*1.4],[h-mg.b,mg.t]);
+  svg.append("g").attr("class","axis").attr("transform",`translate(0,${h-mg.b})`).call(d3.axisBottom(x).ticks(5).tickFormat(d3.format("~s")));
+  svg.append("g").attr("class","axis").attr("transform",`translate(${mg.l},0)`).call(d3.axisLeft(y).ticks(4,"~g"));
+  svg.append("text").attr("x",(w+mg.l)/2).attr("y",h-4).attr("text-anchor","middle").text("Adam iteration");
+  svg.append("text").attr("class","lab").attr("x",mg.l).attr("y",14).text("Training loss (log scale)");
+  [[rec,cv("--slate"),"reconstruction ‖x̃ − D(z)‖²"],[kl,"#e3120b","β · KL"]].forEach(([d,c,l])=>{if(!d.length)return;svg.append("path").attr("d",d3.line().x(p=>x(p[0])).y(p=>y(Math.max(p[1],y.domain()[0]))) (d)).attr("fill","none").attr("stroke",c).attr("stroke-width",2);
+    const last=d[d.length-1],up=c==="#e3120b"?(last[1]>=rec[rec.length-1][1]):(last[1]>(kl.length?kl[kl.length-1][1]:0));svg.append("text").attr("class","lab").attr("x",x(last[0])-4).attr("y",y(last[1])+(up?-8:16)).attr("text-anchor","end").style("fill",c).text(l);});
+}
+
+function drawInterp(){
+  const a=+$("#in-a").value,b=+$("#in-b").value,t=+$("#in-t").value;$("#v-t").textContent=t.toFixed(2);
+  const za=M0.mu[a],zb=M0.mu[b],zt=[za[0]+(zb[0]-za[0])*t,za[1]+(zb[1]-za[1])*t];
+  const P=latent($("#in-lat"),{title:"Straight line in latent space"});paintField(P,field(M0,"E"),d3.interpolateViridis,.45);latentMats(P,M0,{labels:false,r:4});
+  P.svg.append("line").attr("x1",P.x(za[0])).attr("y1",P.y(za[1])).attr("x2",P.x(zb[0])).attr("y2",P.y(zb[1])).attr("stroke","#e3120b").attr("stroke-width",2.5);
+  P.svg.append("circle").attr("cx",P.x(zt[0])).attr("cy",P.y(zt[1])).attr("r",7).attr("fill","#e3120b").attr("stroke","#fff").attr("stroke-width",2);
+  [[a,za],[b,zb]].forEach(([i,z])=>P.svg.append("text").attr("class","lab").attr("x",P.x(z[0])).attr("y",P.y(z[1])-9).attr("text-anchor","middle").text(D.mats[i].n));
+  const A=ashby($("#in-ash"),{title:"Decoded path on the Ashby chart"});ashbyMats(A,{labels:false,op:.75});
+  const path=d3.range(0,1.0001,.01).map(s=>{const o=decode(M0,za[0]+(zb[0]-za[0])*s,za[1]+(zb[1]-za[1])*s);return[A.x(10**o[1]),A.y(10**o[0])];});
+  const ma=D.mats[a],mb=D.mats[b];
+  A.g.append("line").attr("x1",A.x(ma.rho)).attr("y1",A.y(ma.E)).attr("x2",A.x(mb.rho)).attr("y2",A.y(mb.E)).attr("stroke",cv("--ink")).attr("stroke-dasharray","5 4").attr("opacity",.7);
+  A.g.append("path").attr("d",d3.line()(path)).attr("fill","none").attr("stroke","#e3120b").attr("stroke-width",2.5);
+  const o=decode(M0,zt[0],zt[1]);A.g.append("circle").attr("cx",A.x(10**o[1])).attr("cy",A.y(10**o[0])).attr("r",7).attr("fill","#e3120b").attr("stroke","#fff").attr("stroke-width",2);
+  [ma,mb].forEach(d=>A.svg.append("text").attr("class","lab").attr("x",A.x(d.rho)).attr("y",A.y(d.E)-9).attr("text-anchor","middle").text(d.n));
+  const nm=D.mats[nearestMat(M0,zt).i];
+  $("#in-read").innerHTML=`At t = ${t.toFixed(2)}: <b>E ≈ ${fmtE(10**o[0])} GPa, ρ ≈ ${fmtR(10**o[1])} kg/m³</b>. Closest real material: <span style="color:${FAM[nm.f]}">●</span> ${nm.n}.`;
+}
+
+/* optimisation */
+const CASES={bar:{a:1,lab:"E/ρ"},beam:{a:.5,lab:"E½/ρ"},panel:{a:1/3,lab:"E⅓/ρ"}};
+let opCase="bar",opProx=true,opRuns=[];
+let zmin,zmax;
+const logM=(o,a)=>a*(o[0]+9)-o[1];
+function fObj(z){const o=decode(M0,z[0],z[1]);return -logM(o,CASES[opCase].a)+1e-3*(z[0]*z[0]+z[1]*z[1])+(opProx?3:0)*nearestMat(M0,z).d2;}
+function walk(z0){let z=z0.slice(),m=[0,0],v=[0,0];const path=[z.slice()],e=1e-4;let prev=1e9;
+  for(let t=1;t<=600;t++){const g=[0,1].map(k=>{const zp=z.slice(),zm=z.slice();zp[k]+=e;zm[k]-=e;return(fObj(zp)-fObj(zm))/(2*e);});
+    for(let k=0;k<2;k++){m[k]=.9*m[k]+.1*g[k];v[k]=.999*v[k]+.001*g[k]*g[k];z[k]-=.05*(m[k]/(1-.9**t))/(Math.sqrt(v[k]/(1-.999**t))+1e-8);z[k]=Math.min(zmax[k],Math.max(zmin[k],z[k]));}
+    if(t%3===0)path.push(z.slice());const fv=fObj(z);if(Math.abs(prev-fv)<1e-7&&t>60)break;prev=fv;}
+  path.push(z.slice());return{path,z,f:fObj(z)};}
+function multi(){opRuns=[];for(let a=-1;a<=1.0001;a+=.5)for(let b=-1.5;b<=1.5001;b+=.5)opRuns.push(walk([a,b]));drawOpt();}
+function drawOpt(){
+  const a=CASES[opCase].a;$$("button[data-c]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.c===opCase));
+  const P=latent($("#op-lat"),{title:`Decoded log M, M = ${CASES[opCase].lab}`});paintField(P,field(M0,"idx"+a),d3.interpolateMagma,.85);latentMats(P,M0,{labels:false,r:4});
+  P.svg.append("rect").attr("x",P.x(zmin[0])).attr("y",P.y(zmax[1])).attr("width",P.x(zmax[0])-P.x(zmin[0])).attr("height",P.y(zmin[1])-P.y(zmax[1])).attr("fill","none").attr("stroke","#fff").attr("stroke-dasharray","2 3").attr("opacity",.7);
+  const A=ashby($("#op-ash"),{title:"Walks decoded, with the iso-index line"});ashbyMats(A,{labels:false});
+  const best=opRuns.length?d3.least(opRuns,r=>r.f):null;
+  opRuns.forEach(r=>{const isB=r===best;P.svg.append("path").attr("d",d3.line().x(p=>P.x(p[0])).y(p=>P.y(p[1]))(r.path)).attr("fill","none").attr("stroke",isB?"#fff":"#ffd9c9").attr("stroke-width",isB?2.4:1).attr("opacity",isB?1:.65);
+    P.svg.append("circle").attr("cx",P.x(r.path[0][0])).attr("cy",P.y(r.path[0][1])).attr("r",2).attr("fill","#fff");
+    const dp=r.path.map(p=>{const o=decode(M0,p[0],p[1]);return[A.x(10**o[1]),A.y(10**o[0])];});
+    A.g.append("path").attr("d",d3.line()(dp)).attr("fill","none").attr("stroke","#e3120b").attr("stroke-width",isB?2.4:1).attr("opacity",isB?1:.35);});
+  const ex=d3.greatest(D.mats,d=>logM([Math.log10(d.E),Math.log10(d.rho)],a));
+  if(best){const o=decode(M0,best.z[0],best.z[1]);cross(P.svg,P.x(best.z[0]),P.y(best.z[1]),"#fff",7,3);
+    const c=logM(o,a);const rr=[20,20000];A.g.append("line").attr("x1",A.x(rr[0])).attr("x2",A.x(rr[1])).attr("y1",A.y(10**((Math.log10(rr[0])+c)/a-9))).attr("y2",A.y(10**((Math.log10(rr[1])+c)/a-9))).attr("stroke",cv("--ink")).attr("stroke-dasharray","6 4");
+    A.g.append("circle").attr("cx",A.x(10**o[1])).attr("cy",A.y(10**o[0])).attr("r",8).attr("fill","none").attr("stroke",cv("--ink")).attr("stroke-width",2.5);
+    const nm=D.mats[nearestMat(M0,best.z).i];const ok=nm===ex;const gapI=ok?"":` Its index is ${(100*(1-10**(logM([Math.log10(nm.E),Math.log10(nm.rho)],a)-logM([Math.log10(ex.E),Math.log10(ex.rho)],a)))).toFixed(0)} % below the winner's: a close call, read the two as a shortlist.`;
+    $("#op-read").innerHTML=`Best of ${opRuns.length} walk${opRuns.length>1?"s":""}: decoded optimum <b>E ≈ ${fmtE(10**o[0])} GPa, ρ ≈ ${fmtR(10**o[1])} kg/m³</b>. Nearest real material: <b style="color:${FAM[nm.f]}">${nm.n}</b>. Exact Ashby winner among the 22: <b>${ex.n}</b> ${ok?"✓ match":"✕ differs"}.${gapI}`+(opProx?"":` <span style="color:#e3120b">Proximity off: the decoded optimum may be a material that does not exist.</span>`);}
+  else $("#op-read").textContent="Click the map to start a walk, or run the 35 starts.";
+  P.svg.on("click",e=>{const [px,py]=d3.pointer(e);opRuns.push(walk([clampZ(P.x.invert(px)),clampZ(P.y.invert(py))]));drawOpt();});
+}
+$$("button[data-c]").forEach(b=>b.onclick=()=>{opCase=b.dataset.c;multi();});
+$("#op-prox").onclick=e=>{opProx=!opProx;e.currentTarget.setAttribute("aria-pressed",opProx);e.currentTarget.textContent=opProx?"Proximity penalty μ = 3":"Proximity penalty off (μ = 0)";multi();};
+$("#op-multi").onclick=multi;
+
+/* ---------- boot ---------- */
+fetch("models.json").then(r=>r.json()).then(d=>{
+  D=d;M0=D.models[1];
+  zmin=[d3.min(M0.mu,z=>z[0]),d3.min(M0.mu,z=>z[1])];zmax=[d3.max(M0.mu,z=>z[0]),d3.max(M0.mu,z=>z[1])];
+  const opts=D.mats.map((m,i)=>`<option value="${i}">${m.n} (${m.f})</option>`).join("");
+  $("#rep-mat").innerHTML=opts;$("#rep-mat").value=19;$("#in-a").innerHTML=opts;$("#in-b").innerHTML=opts;$("#in-a").value=5;$("#in-b").value=19;
+  $("#mat-table tbody").innerHTML=D.mats.map((m,i)=>`<tr style="border-top:1px solid var(--rule)"><td style="color:${FAM[m.f]}">${m.f}</td><td>${m.n}</td><td align="right">${fmtR(m.rho)}</td><td align="right">${m.E}</td><td align="right">${fmtR(M0.rhorec[i])}</td><td align="right">${fmtE(M0.Erec[i])}</td></tr>`).join("");
+  const es=`${(100*M0.recon.E_mean).toFixed(1)} % on E (max ${(100*M0.recon.E_max).toFixed(1)} %) and ${(100*M0.recon.rho_mean).toFixed(1)} % on ρ (max ${(100*M0.recon.rho_max).toFixed(1)} %)`;
+  $("#err-sum").textContent=es;$("#err-sum2").textContent=es;
+  $("#beta-btns").innerHTML=`<span style="color:var(--muted)">β =</span>`+BETAS.map((b,k)=>`<button data-b="${k}" aria-pressed="${k===1}">${b}</button>`).join("");
+  $$("#beta-btns button").forEach(b=>b.onclick=()=>{betaI=+b.dataset.b;drawBeta();});
+  ["#in-a","#in-b","#in-t"].forEach(id=>$(id).addEventListener("input",drawInterp));
+  {const r=d3.randomNormal();for(let k=0;k<120;k++)repPts.push([r(),r()]);for(let i=0;i<150;i++)genPts.push({z:[r(),r()],n:[r(),r()]});}
+  redrawOnResize($("#hero-lat"),drawHero);redrawOnResize($("#gen-lat"),drawGen);redrawOnResize($("#rep-z"),drawRep);
+  redrawOnResize($("#beta-lat"),drawBeta);redrawOnResize($("#in-lat"),drawInterp);
+  multi();redrawOnResize($("#op-lat"),drawOpt);
+}).catch(e=>{$("#hero-read").textContent="Could not load the trained network ("+e.message+").";});
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>

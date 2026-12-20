@@ -149,6 +149,15 @@ The Distill journal was founded as an adapter between traditional and online sci
 
 </div>
 
+### [VAE Explainer (DRAFT)](/vae-ashby-explainer/)
+* **Authors:** Joseph Morlier and Claude
+* **Published:** December 2026
+
+**Summary:** You want to understand VAE ? Use this VAE explainer applied to our Ashby's maps ! A must read
+
+
+</div>
+
 </div>
 
 
