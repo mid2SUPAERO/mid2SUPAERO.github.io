@@ -149,6 +149,15 @@ The Distill journal was founded as an adapter between traditional and online sci
 
 </div>
 
+</div>
+
+
+<div class="box box--wide box--thumb" markdown="1">
+
+<a class="thumb" href="/vae-ashby-explainer/" tabindex="-1" aria-hidden="true"><img src="/assets/images/thumb-vae-ashby-explainer.webp" alt="Figure from: VAE Explainer, the latent map of 22 materials" loading="lazy"></a>
+
+<div class="box__text" markdown="1">
+
 ### [VAE Explainer (DRAFT)](/vae-ashby-explainer/)
 * **Authors:** Joseph Morlier and Claude
 * **Published:** December 2026

@@ -5,11 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Variational autoencoders, drawn on an Ashby map</title>
 <meta name="claude:search" content="An interactive, Distill-style explainer of the variational autoencoder (VAE), built on a real 22-material stiffness–density dataset. Readers move through the generative model, the ELBO, the encoder, the reparameterisation trick, the closed-form KL and the beta trade-off, with live latent maps, Ashby charts and sliders. It ends with latent-space optimisation of performance indices for material selection.">
+<script>try{if(localStorage.getItem("vae-theme")==="dark")document.documentElement.dataset.theme="dark"}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10191e);--ink:light-dark(#121212,#e9eef0);--muted:light-dark(#5b6670,#9aa9b1);--rule:light-dark(#dde3e7,#2a3a42);--panel:light-dark(#e3ecf0,#17262e);--accent:#e3120b;--slate:light-dark(#2e6f8e,#6fb3d2);--serif:"Source Serif 4",Georgia,serif;--sans:Inter,system-ui,sans-serif}
+:root{color-scheme:light;--bg:light-dark(#ffffff,#0d0d0d);--ink:light-dark(#121212,#e9eef0);--muted:light-dark(#5b6670,#9aa9b1);--rule:light-dark(#dde3e7,#30353a);--panel:light-dark(#e3ecf0,#1c2024);--accent:#e3120b;--slate:light-dark(#2e6f8e,#6fb3d2);--serif:"Source Serif 4",Georgia,serif;--sans:Inter,system-ui,sans-serif}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 var(--serif);overflow-x:clip}
@@ -49,6 +50,8 @@ aside.note{font:14px/1.5 var(--sans);border-left:3px solid var(--accent);padding
 .toc{display:flex;gap:4px 18px;overflow-x:auto;white-space:nowrap;font:14px var(--sans);padding:10px 0;border-bottom:1px solid var(--rule)}
 .toc a{flex:none;text-decoration:none;color:var(--muted)}.toc a:hover{color:var(--ink)}
 @media(min-width:900px){.tocbar{position:sticky;top:0;background:var(--bg);z-index:5}}
+.tocbar .wide{display:flex;align-items:center;gap:12px}.tocbar .toc{flex:1;border:0}.tocbar{border-bottom:1px solid var(--rule)}
+.theme{display:flex;flex:none;border:1px solid var(--rule);border-radius:999px;padding:2px}.theme button{min-height:32px;padding:3px 12px;border:0;border-radius:999px;font-size:13px}
 </style>
 <header class="top">
  <div class="wide hero">
@@ -69,9 +72,9 @@ aside.note{font:14px/1.5 var(--sans);border-left:3px solid var(--accent);padding
   <p class="cap">Figure 1. Latent space of a 2-D VAE trained on 22 CES/Granta materials (β = 4.5×10⁻⁵, the recipe of “Ashby's Maps, Renewed”). Dots are the encoder means of the real materials; the colour field is the decoder evaluated everywhere in the plane. No family labels were used in training.</p>
   <div class="byline"><span>Built on: M. Bernstein, <i>Variational autoencoders</i> (2023) for the storyline; A. Cobo-Urios, Á. Silva-Vilela-Caridade &amp; J. Morlier (ISAE-SUPAERO) for the data and method</span><span>Network re-trained in Python for this page, weights run in your browser</span></div>
  </div>
- <nav class="tocbar"><div class="wide toc" aria-label="Sections">
+ <nav class="tocbar"><div class="wide"><div class="toc" aria-label="Sections">
   <a href="#why">1 Why a learned map</a><a href="#gen">2 Generative model</a><a href="#elbo">3 The ELBO</a><a href="#enc">4 Encoder</a><a href="#rep">5 Reparameterisation</a><a href="#kl">6 KL term</a><a href="#loss">7 The loss</a><a href="#beta">8 β explorer</a><a href="#use">9 Using the map</a><a href="#lim">10 Limits</a><a href="#app">Appendix</a>
- </div></nav>
+ </div><div class="theme" role="group" aria-label="Page colour"><button id="th-light" aria-pressed="true">White</button><button id="th-dark" aria-pressed="false">Black</button></div></div></nav>
 </header>
 
 <main>
@@ -394,7 +397,7 @@ function drawKL(){
 redrawOnResize($("#kl-plot"),drawKL);
 
 /* ---------- reparam computation graph (static) ---------- */
-(()=>{const g=d3.select("#rep-graph"),ink=cv("--ink"),mut=cv("--muted"),red="#e3120b";
+function drawGraph(){d3.select("#rep-graph").selectAll("*").remove();const g=d3.select("#rep-graph"),ink=cv("--ink"),mut=cv("--muted"),red="#e3120b";
   const N=[["x̃",40,60,"in"],["encoder h_φ",165,60,"box"],["μ",295,28,"c"],["σ",295,94,"c"],["ε ~ 𝒩(0, I)",440,128,"in"],["z = μ + σ⊙ε",440,60,"box"],["decoder D_θ",610,60,"box"],["loss ℒ(θ, φ)",775,60,"out"]];
   const pos=Object.fromEntries(N.map(n=>[n[0],n]));
   const E=[["x̃","encoder h_φ"],["encoder h_φ","μ"],["encoder h_φ","σ"],["μ","z = μ + σ⊙ε"],["σ","z = μ + σ⊙ε"],["ε ~ 𝒩(0, I)","z = μ + σ⊙ε"],["z = μ + σ⊙ε","decoder D_θ"],["decoder D_θ","loss ℒ(θ, φ)"]];
@@ -405,7 +408,8 @@ redrawOnResize($("#kl-plot"),drawKL);
   N.forEach(n=>{const w=W(n);if(n[3]==="c")g.append("circle").attr("cx",n[1]).attr("cy",n[2]).attr("r",16).attr("fill",cv("--panel")).attr("stroke",ink);else g.append("rect").attr("x",n[1]-w).attr("y",n[2]-16).attr("width",2*w).attr("height",32).attr("rx",n[3]==="in"?16:5).attr("fill",n[3]==="in"?"none":cv("--panel")).attr("stroke",n[0].startsWith("ε")?cv("--slate"):ink).attr("stroke-dasharray",n[0].startsWith("ε")?"4 3":null);
     g.append("text").attr("x",n[1]).attr("y",n[2]+5).attr("text-anchor","middle").style("font","14px Inter,sans-serif").style("fill",ink).text(n[0]);});
   g.append("text").attr("x",560).attr("y",128).style("font","12.5px Inter,sans-serif").style("fill",red).text("gradient path (backprop)");
-})();
+}
+drawGraph();
 
 /* ---------- data-driven figures ---------- */
 function readHero(z,o){const nm=nearestMat(M0,z);const d=D.mats[nm.i];
@@ -542,6 +546,14 @@ function drawOpt(){
 $$("button[data-c]").forEach(b=>b.onclick=()=>{opCase=b.dataset.c;multi();});
 $("#op-prox").onclick=e=>{opProx=!opProx;e.currentTarget.setAttribute("aria-pressed",opProx);e.currentTarget.textContent=opProx?"Proximity penalty μ = 3":"Proximity penalty off (μ = 0)";multi();};
 $("#op-multi").onclick=multi;
+
+/* ---------- theme ---------- */
+function setTheme(t){const r=document.documentElement;if(t==="dark")r.dataset.theme="dark";else delete r.dataset.theme;
+  try{localStorage.setItem("vae-theme",t)}catch(e){}
+  $("#th-light").setAttribute("aria-pressed",t!=="dark");$("#th-dark").setAttribute("aria-pressed",t==="dark");
+  drawElbo();drawKL();drawGraph();if(D){drawHero();drawGen();drawRep();drawBeta();drawInterp();drawOpt();}}
+$("#th-light").onclick=()=>setTheme("light");$("#th-dark").onclick=()=>setTheme("dark");
+if(document.documentElement.dataset.theme==="dark"){$("#th-light").setAttribute("aria-pressed","false");$("#th-dark").setAttribute("aria-pressed","true");}
 
 /* ---------- boot ---------- */
 fetch("models.json").then(r=>r.json()).then(d=>{
